@@ -312,8 +312,8 @@ function ReviewsView({ games, notify }: { games: Game[]; notify: (message: strin
         <label>Game<select value={selected ? String(selected.id) : ""} onChange={e => setGameId(e.target.value)}>{games.map(game => <option key={game.id} value={game.id}>{game.title}</option>)}</select></label>
         <div className="review-options">
           <div className="review-verdict" role="group" aria-label="Recommendation">
-            <button type="button" className={positive === true ? "verdict-positive selected" : "verdict-positive"} aria-pressed={positive === true} onClick={() => setPositive(true)}>👍 Positive</button>
-            <button type="button" className={positive === false ? "verdict-negative selected" : "verdict-negative"} aria-pressed={positive === false} onClick={() => setPositive(false)}>👎 Negative</button>
+                        <label className="review-check"><input type="checkbox" checked={positive === true} onChange={e => setPositive(e.target.checked ? true : null)} /> Positive</label>
+            <label className="review-check"><input type="checkbox" checked={positive === false} onChange={e => setPositive(e.target.checked ? false : null)} /> Negative</label>
           </div>
           <label className="spoiler-toggle"><input type="checkbox" checked={spoilers} onChange={e => setSpoilers(e.target.checked)} /> Contains spoilers</label>
         </div>
@@ -331,7 +331,7 @@ function ReviewsView({ games, notify }: { games: Game[]; notify: (message: strin
           <div className="review-saved">
             <b>{review.gameTitle}</b>
             <div className="review-badges">
-              <span className={review.positive ? "review-badge positive" : "review-badge negative"}>{review.positive ? "👍 Positive" : "👎 Negative"}</span>
+              <span className={review.positive ? "review-badge positive" : "review-badge negative"}>{review.positive ? "Positive" : "Negative"}</span>
               <span className="review-badge spoiler">Contains spoilers: {review.containsSpoilers ? "Yes" : "No"}</span>
             </div>
             <p className="journal-body">{review.body}</p>
