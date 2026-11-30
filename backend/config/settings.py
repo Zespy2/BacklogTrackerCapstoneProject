@@ -109,4 +109,19 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 
+# Uploaded screenshots and videos (journal/media features)
+# In development they're saved to backend/media/ and Django serves them.
+# For cloud hosting, `pip install django-storages[s3]` and change "default"
+# below to "storages.backends.s3.S3Storage" with an "OPTIONS" dict
+# (bucket_name, region_name, querystring_auth=True for private signed URLs).
+# Nothing else in the code has to change.
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
+CONTENT_MAX_IMAGE_BYTES = 10 * 1024 * 1024    # 10 MB per screenshot
+CONTENT_MAX_VIDEO_BYTES = 100 * 1024 * 1024   # 100 MB per video
+CONTENT_USER_QUOTA_BYTES = 1024 * 1024 * 1024  # 1 GB total per account
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

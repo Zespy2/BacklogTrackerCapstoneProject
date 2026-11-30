@@ -1,8 +1,7 @@
 // Helpers for talking to the Django backend (backend/accounts/views.py).
 // In development, Vite forwards every request that starts with /api to
 // Django at http://127.0.0.1:8000 (see the "proxy" setting in vite.config.ts).
-import { gameStatuses, type Game } from "./gameTypes";
-
+import { gameStatuses, type Game, type JournalEntry, type MediaItem } from "./gameTypes";
 export type User = { id: number; username: string; email: string };
 
 function isGame(value: unknown): value is Game {
@@ -62,7 +61,7 @@ async function ensureCsrfCookie() {
   if (!getCookie("csrftoken")) await fetch("/api/csrf/", { credentials: "same-origin" });
 }
 
-async function post(path: string, body: object = {}): Promise<{ user?: User | null; message?: string }> {
+async function post<T = { user?: User | null; message?: string }>(path: string, body: object = {}): Promise<T> {
   await ensureCsrfCookie();
   let response: Response;
   try {
@@ -123,4 +122,77 @@ export async function requestPasswordReset(email: string): Promise<string> {
 export async function confirmPasswordReset(uid: string, token: string, newPassword: string): Promise<string> {
   const data = await post("/api/reset-password/", { uid, token, new_password: newPassword });
   return data.message ?? "Your password has been reset. You can sign in now.";
+}
+
+// ---- Journal and media -------------------------------------------------
+
+async function getJson<T>(path: string): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(path, { credentials: "same-origin" });
+  } catch {
+    throw new Error("Can't reach the server. Is Django running?");
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || "Something went wrong. Please try again.");
+  return data as T;
+}
+
+// Like post(), but sends a file. No Content-Type header: the browser sets it
+// (with the multipart boundary) when the body is FormData.
+async function postForm<T>(path: string, form: FormData): Promise<T> {
+  await ensureCsrfCookie();
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "X-CSRFToken": getCookie("csrftoken") },
+      body: form,
+    });
+  } catch {
+    throw new Error("Can't reach the server. Is Django running?");
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    if (response.status === 403) throw new Error("Security check failed. Refresh the page and try again.");
+    throw new Error(data.error || "Upload failed. Please try again.");
+  }
+  return data as T;
+}
+
+export async function listJournal(): Promise<JournalEntry[]> {
+  return (await getJson<{ entries: JournalEntry[] }>("/api/journal/")).entries;
+}
+
+export async function createJournal(game: Game, body: string): Promise<JournalEntry> {
+  const data = await post<{ entry: JournalEntry }>("/api/journal/", {
+    igdb_id: game.id,
+    game_title: game.title,
+    game_image: game.image,
+    body,
+  });
+  return data.entry;
+}
+
+export async function deleteJournal(id: string): Promise<void> {
+  await post(`/api/journal/${encodeURIComponent(id)}/delete/`);
+}
+
+export async function listMedia(): Promise<MediaItem[]> {
+  return (await getJson<{ items: MediaItem[] }>("/api/media/")).items;
+}
+
+export async function uploadMedia(game: Game, file: File, caption: string): Promise<MediaItem> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("igdb_id", String(game.id));
+  form.append("game_title", game.title);
+  form.append("game_image", game.image);
+  form.append("caption", caption);
+  return (await postForm<{ item: MediaItem }>("/api/media/", form)).item;
+}
+
+export async function deleteMedia(id: string): Promise<void> {
+  await post(`/api/media/${encodeURIComponent(id)}/delete/`);
 }

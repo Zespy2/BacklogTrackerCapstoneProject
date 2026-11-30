@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { confirmPasswordReset, deleteAccount, getCurrentUser, requestPasswordReset, signIn, signOut, signUp, type User } from "./api";
+import { confirmPasswordReset, createJournal, deleteAccount, deleteJournal, deleteMedia, getCurrentUser, listJournal, listMedia, requestPasswordReset, signIn, signOut, signUp, uploadMedia, type User } from "./api";
 
 import GameSearch from "./GameSearch";
-import { gameStatuses, type Game, type GameStatus } from "./gameTypes";
+import { gameStatuses, type Game, type GameStatus, type JournalEntry, type MediaItem } from "./gameTypes";
 
 const images = {
   neon: "https://images.unsplash.com/photo-1672872476232-da16b45c9001?auto=format&fit=crop&w=1200&q=85",
@@ -178,9 +178,9 @@ const featureMeta: Record<string, { eyebrow: string; title: string; copy: string
   "Sign in": { eyebrow: "WELCOME BACK", title: "Sign in", copy: "Continue exactly where you left off." },
   Recovery: { eyebrow: "ACCOUNT RECOVERY", title: "Recover your account", copy: "We'll send a secure recovery link to your verified email." },
   Search: { eyebrow: "GAME DATABASE", title: "Search games", copy: "Search by title, studio, genre, platform, or release year." },
-  Journal: { eyebrow: "ACTIVITY TRACKER", title: "Your gaming journal", copy: "A private timeline of every session, milestone, and memory." },
+  Journal: { eyebrow: "ACTIVITY TRACKER", title: "Your gaming journal", copy: "Write down what happened in the games you're playing right now." },
 
-  Media: { eyebrow: "WATCH · VISIT · EXPLORE", title: "Game media hub", copy: "Trailers, official links, screenshots, and artwork in one place." },
+  Media: { eyebrow: "SCREENSHOTS · CLIPS", title: "Your game media", copy: "Upload screenshots and video clips from the games you're playing." },
 };
 
 export function FeaturePage({ view, games, onAdd, onRemove, onMove, notify, onDeleteAccount, onDragStart, onDragEnd, onDropToStatus }: {
@@ -235,14 +235,185 @@ export function FeaturePage({ view, games, onAdd, onRemove, onMove, notify, onDe
 
     {view === "Reviews" && (games[0] ? <section className="reviews-layout"><div className="review-editor standalone-card"><p className="collection-label">WRITE A REVIEW</p><div className="review-game">{games[0].image && <img src={games[0].image} alt="" />}<div><b>{games[0].title}</b><span>{games[0].hours} hours played</span></div></div><div className="stars">{[1,2,3,4,5].map(x=><button key={x}><Icon name="star" /></button>)}</div><textarea placeholder="What did you think? Avoid spoilers if you can..." /><div><label><input type="checkbox" /> Contains spoilers</label><button className="primary" onClick={() => notify("Review published")}>Publish review</button></div></div><div className="review-list"><p className="collection-label">YOUR REVIEWS</p><p className="igdb-message">Your reviews will appear here once they are saved.</p></div></section> : <p className="igdb-message">Add a game to your library before writing a review.</p>)}
 
-    {view === "Journal" && <section className="journal-view"><p className="igdb-message">Journal entries are not available yet. Your game activity will appear here when tracking is connected.</p></section>}
+    {view === "Journal" && <JournalView games={games} notify={notify} />}
 
     {view === "Sharing" && <section className="sharing-grid"><div className="share-preview"><div className="share-banner"><img src={images.neon} alt="" /><div><span>INVENTORY COLLECTION</span><h2>Alex's must-play adventures</h2><p>12 games · Updated today</p></div></div><div className="share-covers">{games.map(g=><img key={g.id} src={g.image} alt="" />)}</div></div><div className="standalone-card share-settings"><h2>Share your list</h2><p>Anyone with the link can view this collection.</p><label>Share link<div className="copy-field"><input value="inventory.gg/alex/adventures" readOnly /><button onClick={() => notify("Share link copied")}><Icon name="link" /></button></div></label><div className="share-buttons"><button onClick={() => notify("Shared with friends")}><Icon name="users" />Friends</button><button onClick={() => notify("Share sheet opened")}><Icon name="share" />More</button></div></div></section>}
 
-    {view === "Media" && <p className="igdb-message">Game media isn't available from IGDB search yet.</p>}
+    {view === "Media" && <MediaView games={games} notify={notify} />}
   </div>;
 }
-// Would comment out line 202 if I could. Sharing feature is not a feature we want, but would rather not delete permanently.
+// ---- Journal ----------------------------------------------------------------
+// Top: pick one of your "Playing" games and write an entry. Below: your entries.
+function JournalView({ games, notify }: { games: Game[]; notify: (message: string) => void }) {
+  const playing = games.filter(game => game.status === "Playing");
+  const [entries, setEntries] = useState<JournalEntry[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [gameId, setGameId] = useState("");
+  const [body, setBody] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const selected = playing.find(game => String(game.id) === gameId) ?? playing[0];
+
+  useEffect(() => {
+    listJournal()
+      .then(setEntries)
+      .catch(err => setError(err instanceof Error ? err.message : "Couldn't load your journal."))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selected || !body.trim()) return;
+    setSaving(true); setError("");
+    try {
+      const entry = await createJournal(selected, body.trim());
+      setEntries(prev => [entry, ...prev]);
+      setBody("");
+      notify("Journal entry saved");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't save your entry.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const remove = async (id: string) => {
+    try {
+      await deleteJournal(id);
+      setEntries(prev => prev.filter(entry => entry.id !== id));
+      notify("Journal entry deleted");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Couldn't delete that entry.");
+    }
+  };
+
+  return <section className="journal-view">
+    <form className="standalone-card content-composer" onSubmit={save}>
+      <p className="collection-label">NEW JOURNAL ENTRY</p>
+      {playing.length === 0 ? <p className="igdb-message">Move a game to <b>Playing</b> to start writing journal entries about it.</p> : <>
+        <label>Game<select value={selected ? String(selected.id) : ""} onChange={e => setGameId(e.target.value)}>{playing.map(game => <option key={game.id} value={game.id}>{game.title}</option>)}</select></label>
+        <label>Entry<textarea value={body} maxLength={5000} placeholder="What happened in your session?" onChange={e => setBody(e.target.value)} /></label>
+        <div className="composer-actions"><span>{body.length} / 5000</span><button type="submit" className="primary" disabled={saving || !body.trim()}>{saving ? "Saving…" : "Save entry"}</button></div>
+      </>}
+      {error && <p className="igdb-message igdb-error" role="alert">{error}</p>}
+    </form>
+
+    <div className="journal-days">
+      <p className="collection-label">YOUR ENTRIES</p>
+      {loading ? <p className="igdb-message">Loading your journal…</p> : entries.length === 0 ? <p className="igdb-message">No journal entries yet.</p> :
+        entries.map(entry => {
+          const date = new Date(entry.createdAt);
+          return <article key={entry.id}>
+            <div className="date"><b>{date.getDate()}</b><span>{date.toLocaleString("en-US", { month: "short" }).toUpperCase()}</span></div>
+            <span className="line-dot" />
+            {entry.gameImage ? <img src={entry.gameImage} alt="" /> : <div className="cover-unavailable">No cover</div>}
+            <div>
+              <h3>{entry.gameTitle}</h3>
+              <p className="journal-body">{entry.body}</p>
+              <small><Icon name="clock" size={13} />{date.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}</small>
+              <button type="button" className="text-button content-delete" onClick={() => remove(entry.id)}><Icon name="trash" size={13} /> Delete</button>
+            </div>
+          </article>;
+        })}
+    </div>
+  </section>;
+}
+
+// ---- Media ------------------------------------------------------------------
+// Top: pick one of your "Playing" games and upload a screenshot or clip.
+// Below: every game you've uploaded for, each with its screenshots and videos.
+const MAX_IMAGE_MB = 10;
+const MAX_VIDEO_MB = 100;
+
+function MediaView({ games, notify }: { games: Game[]; notify: (message: string) => void }) {
+  const playing = games.filter(game => game.status === "Playing");
+  const [items, setItems] = useState<MediaItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [gameId, setGameId] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [caption, setCaption] = useState("");
+  const [inputKey, setInputKey] = useState(0); // changing this clears the file picker
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState("");
+  const selected = playing.find(game => String(game.id) === gameId) ?? playing[0];
+
+  useEffect(() => {
+    listMedia()
+      .then(setItems)
+      .catch(err => setError(err instanceof Error ? err.message : "Couldn't load your media."))
+      .finally(() => setLoading(false));
+  }, []);
+
+  // One group per game, newest upload first
+  const groups = useMemo(() => {
+    const byGame = new Map<number, MediaItem[]>();
+    for (const item of items) byGame.set(item.igdbId, [...(byGame.get(item.igdbId) ?? []), item]);
+    return [...byGame.values()];
+  }, [items]);
+
+  const upload = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selected || !file) return;
+    const isVideo = file.type.startsWith("video/");
+    const limitMb = isVideo ? MAX_VIDEO_MB : MAX_IMAGE_MB;
+    if (file.size > limitMb * 1024 * 1024) { setError(`${isVideo ? "Videos" : "Screenshots"} can be at most ${limitMb} MB.`); return; }
+    setUploading(true); setError("");
+    try {
+      const item = await uploadMedia(selected, file, caption.trim());
+      setItems(prev => [item, ...prev]);
+      setFile(null); setCaption(""); setInputKey(key => key + 1);
+      notify(item.kind === "video" ? "Video uploaded" : "Screenshot uploaded");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Upload failed. Please try again.");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const remove = async (id: string) => {
+    try {
+      await deleteMedia(id);
+      setItems(prev => prev.filter(item => item.id !== id));
+      notify("Upload deleted");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Couldn't delete that upload.");
+    }
+  };
+
+  return <section className="media-view">
+    <form className="standalone-card content-composer" onSubmit={upload}>
+      <p className="collection-label">UPLOAD A SCREENSHOT OR VIDEO</p>
+      {playing.length === 0 ? <p className="igdb-message">Move a game to <b>Playing</b> to start uploading screenshots and clips for it.</p> : <>
+        <label>Game<select value={selected ? String(selected.id) : ""} onChange={e => setGameId(e.target.value)}>{playing.map(game => <option key={game.id} value={game.id}>{game.title}</option>)}</select></label>
+        <label>File<input key={inputKey} type="file" accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/quicktime,video/webm" onChange={e => setFile(e.target.files?.[0] ?? null)} /></label>
+        <label>Caption (optional)<input value={caption} maxLength={300} placeholder="Say something about it" onChange={e => setCaption(e.target.value)} /></label>
+        <div className="composer-actions"><span>Screenshots up to {MAX_IMAGE_MB} MB · videos up to {MAX_VIDEO_MB} MB</span><button type="submit" className="primary" disabled={uploading || !file}>{uploading ? "Uploading…" : "Upload"}</button></div>
+      </>}
+      {error && <p className="igdb-message igdb-error" role="alert">{error}</p>}
+    </form>
+
+    {loading ? <p className="igdb-message">Loading your media…</p> : groups.length === 0 ? <p className="igdb-message">No screenshots or videos yet.</p> :
+      groups.map(group => {
+        const first = group[0];
+        const videos = group.filter(item => item.kind === "video").length;
+        const shots = group.length - videos;
+        return <div className="media-game" key={first.igdbId}>
+          <div className="media-game-head">
+            {first.gameImage && <img src={first.gameImage} alt="" />}
+            <div><h3>{first.gameTitle}</h3><span>{shots} screenshot{shots === 1 ? "" : "s"} · {videos} video{videos === 1 ? "" : "s"}</span></div>
+          </div>
+          <div className="media-grid">
+            {group.map(item => <figure key={item.id}>
+              {item.kind === "video"
+                ? <video src={item.url} controls preload="metadata" />
+                : <a href={item.url} target="_blank" rel="noreferrer"><img src={item.url} alt={item.caption || `${item.gameTitle} screenshot`} /></a>}
+              <figcaption><span>{item.caption}</span><button type="button" className="text-button content-delete" aria-label="Delete upload" onClick={() => remove(item.id)}><Icon name="trash" size={13} /></button></figcaption>
+            </figure>)}
+          </div>
+        </div>;
+      })}
+  </section>;
+}
 function FeatureGames({ games, action, notify, onAction, onRemove }: { games: Game[]; action: string; notify: (message: string) => void; onAction?: (game: Game) => void; onRemove?: (id: number) => void }) {
   return <div className="catalog-grid">{games.map(game => <article key={game.id}>{game.image ? <img src={game.image} alt="" /> : <div className="cover-unavailable" role="img" aria-label={`${game.title}: cover art unavailable`}>Cover art unavailable</div>}<div><span>{game.genre} · {game.platform}</span><h3>{game.title}</h3><p><Icon name="star" size={13} /> {game.score ?? "—"} <i /> {game.hours || "—"}h played</p><button className={action === "Remove" ? "remove-action" : "secondary"} onClick={() => { if (action === "Add" && onAction) { onAction(game); return; } onRemove?.(game.id); notify(action === "Remove" ? `${game.title} removed` : `Opening ${game.title}`); }}>{action === "Add" && <Icon name="plus" />}{action === "Remove" && <Icon name="trash" />}{action}</button></div></article>)}</div>;
 }
@@ -351,7 +522,7 @@ export default function App() {
                 <h2>{featuredGame.title}</h2>
                 <p>{featuredGame.genre} · {featuredGame.platform}</p>
                 <div className="hero-progress"><span><b>{featuredGame.progress}%</b> complete</span><div><i style={{ width: `${featuredGame.progress}%` }} /></div><span>{featuredGame.hours}h played</span></div>
-                <div className="hero-actions"><button className="glass-button" onClick={() => notify("Journal entries aren't available yet")}><Icon name="journal" /> Add journal entry</button></div>
+                <div className="hero-actions"><button className="glass-button" onClick={() => setCurrentView("Journal")}><Icon name="journal" /> Add journal entry</button></div>
               </div>
               {featuredGame.score !== undefined && <div className="hero-rating"><Icon name="star" /><b>{featuredGame.score}</b><span>IGDB RATING</span></div>}
             </> : <div className="hero-empty">
@@ -389,7 +560,7 @@ export default function App() {
               <div className="recommend-card"><div><span className="match">IGDB GAME CATALOG</span><h3>Find your next game</h3><p>Browse real games and add the ones you want to play.</p><div><button className="primary small" onClick={() => setCurrentView("Add games")}><Icon name="search" /> Browse IGDB</button></div></div></div>
             </div>
             <div className="activity">
-              <div className="section-title"><div><p className="eyebrow">JOURNAL</p><h2>Recent activity</h2></div><button>Open journal →</button></div>
+              <div className="section-title"><div><p className="eyebrow">JOURNAL</p><h2>Recent activity</h2></div><button onClick={() => setCurrentView("Journal")}>Open journal →</button></div>
               <div className="timeline"><p className="empty-library-message">Your game activity will appear here as you use your library.</p></div>
             </div>
           </section>

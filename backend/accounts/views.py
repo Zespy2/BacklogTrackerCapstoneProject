@@ -28,7 +28,10 @@ from django.http import JsonResponse
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from django.views.decorators.csrf import ensure_csrf_cookie
-from django.views.decorators.http import require_GET, require_POST
+from django.db.models import Sum
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
+
+from .models import JournalEntry, MediaItem
 
 User = get_user_model()
 logger = logging.getLogger(__name__)
@@ -370,3 +373,189 @@ def reset_password(request):
     user.set_password(new_password)
     user.save()
     return JsonResponse({"message": "Your password has been reset. You can sign in now."})
+
+
+
+# ---------------------------------------------------------------------------
+# Journal and media (screenshots / videos)
+#
+#   GET  /api/journal/                list your entries (newest first)
+#   POST /api/journal/                JSON {igdb_id, game_title, game_image, body}
+#   POST /api/journal/<id>/delete/
+#   GET  /api/media/                  list your uploads (newest first)
+#   POST /api/media/                  multipart form: file, igdb_id, game_title, game_image, caption
+#   POST /api/media/<id>/delete/
+#
+# Every query is filtered by request.user, so nobody can see or delete
+# another player's content. Ids go out as strings so they keep working
+# when MongoDB switches them to ObjectIds.
+# ---------------------------------------------------------------------------
+
+MAX_JOURNAL_LENGTH = 5000
+MAX_CAPTION_LENGTH = 300
+
+# Accepted types, worked out from the file's first bytes (names and the
+# browser's claimed type are easy to fake). type -> (kind, extension to save as)
+ALLOWED_UPLOAD_TYPES = {
+    "image/jpeg": (MediaItem.IMAGE, ".jpg"),
+    "image/png": (MediaItem.IMAGE, ".png"),
+    "image/gif": (MediaItem.IMAGE, ".gif"),
+    "image/webp": (MediaItem.IMAGE, ".webp"),
+    "video/mp4": (MediaItem.VIDEO, ".mp4"),
+    "video/quicktime": (MediaItem.VIDEO, ".mov"),
+    "video/webm": (MediaItem.VIDEO, ".webm"),
+}
+
+
+def sniff_content_type(upload):
+    head = upload.read(16)
+    upload.seek(0)
+    if head.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if head[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return "image/webp"
+    if head.startswith(b"\x1a\x45\xdf\xa3"):
+        return "video/webm"
+    if head[4:8] == b"ftyp":
+        return "video/quicktime" if head[8:10] == b"qt" else "video/mp4"
+    return None
+
+
+def owned(model, object_id, user):
+    """The signed-in user's own object with this id, or None."""
+    try:
+        return model.objects.filter(pk=object_id, user=user).first()
+    except (ValueError, TypeError, ValidationError):
+        return None
+
+
+def read_game(data):
+    """Read the game fields from a request. Returns (fields, error message)."""
+    try:
+        igdb_id = int(data.get("igdb_id", ""))
+    except (TypeError, ValueError):
+        return None, "Choose a game first."
+    title = str(data.get("game_title", "")).strip()[:255]
+    if igdb_id <= 0 or not title:
+        return None, "Choose a game first."
+    image = str(data.get("game_image", "") or "").strip()
+    if not image.startswith("https://") or len(image) > 500:
+        image = ""
+    return {"igdb_id": igdb_id, "game_title": title, "game_image": image}, None
+
+
+def journal_data(entry):
+    return {
+        "id": str(entry.pk),
+        "igdbId": entry.igdb_id,
+        "gameTitle": entry.game_title,
+        "gameImage": entry.game_image,
+        "body": entry.body,
+        "createdAt": entry.created_at.isoformat(),
+    }
+
+
+def media_data(item):
+    return {
+        "id": str(item.pk),
+        "igdbId": item.igdb_id,
+        "gameTitle": item.game_title,
+        "gameImage": item.game_image,
+        "kind": item.kind,
+        "url": item.file.url,
+        "size": item.size,
+        "caption": item.caption,
+        "createdAt": item.created_at.isoformat(),
+    }
+
+
+@require_http_methods(["GET", "POST"])
+def journal(request):
+    if not request.user.is_authenticated:
+        return error("Please sign in first.", status=401)
+
+    if request.method == "GET":
+        entries = JournalEntry.objects.filter(user=request.user)
+        return JsonResponse({"entries": [journal_data(e) for e in entries]})
+
+    data = read_json(request)
+    game, problem = read_game(data)
+    if problem:
+        return error(problem)
+    body = str(data.get("body", "")).strip()
+    if not body:
+        return error("Write something before saving.")
+    if len(body) > MAX_JOURNAL_LENGTH:
+        return error(f"Journal entries can be at most {MAX_JOURNAL_LENGTH} characters.")
+
+    entry = JournalEntry.objects.create(user=request.user, body=body, **game)
+    return JsonResponse({"entry": journal_data(entry)}, status=201)
+
+
+@require_POST
+def journal_delete(request, entry_id):
+    if not request.user.is_authenticated:
+        return error("Please sign in first.", status=401)
+    entry = owned(JournalEntry, entry_id, request.user)
+    if entry is None:
+        return error("That journal entry doesn't exist.", status=404)
+    entry.delete()
+    return JsonResponse({"ok": True})
+
+
+@require_http_methods(["GET", "POST"])
+def media(request):
+    if not request.user.is_authenticated:
+        return error("Please sign in first.", status=401)
+
+    if request.method == "GET":
+        items = MediaItem.objects.filter(user=request.user)
+        return JsonResponse({"items": [media_data(i) for i in items]})
+
+    game, problem = read_game(request.POST)
+    if problem:
+        return error(problem)
+    upload = request.FILES.get("file")
+    if upload is None:
+        return error("Choose a screenshot or video to upload.")
+
+    content_type = sniff_content_type(upload)
+    if content_type is None:
+        return error("That file type isn't supported. Use JPG, PNG, GIF, WEBP, MP4, MOV or WEBM.")
+    kind, extension = ALLOWED_UPLOAD_TYPES[content_type]
+    upload.name = "upload" + extension  # never keep the user's own filename
+
+    limit = settings.CONTENT_MAX_VIDEO_BYTES if kind == MediaItem.VIDEO else settings.CONTENT_MAX_IMAGE_BYTES
+    if upload.size > limit:
+        label = "Videos" if kind == MediaItem.VIDEO else "Screenshots"
+        return error(f"{label} can be at most {limit // (1024 * 1024)} MB.")
+
+    used = MediaItem.objects.filter(user=request.user).aggregate(total=Sum("size"))["total"] or 0
+    if used + upload.size > settings.CONTENT_USER_QUOTA_BYTES:
+        return error("You've reached your storage limit. Delete some uploads to make room.", status=413)
+
+    item = MediaItem.objects.create(
+        user=request.user,
+        kind=kind,
+        file=upload,
+        content_type=content_type,
+        size=upload.size,
+        caption=str(request.POST.get("caption", "")).strip()[:MAX_CAPTION_LENGTH],
+        **game,
+    )
+    return JsonResponse({"item": media_data(item)}, status=201)
+
+
+@require_POST
+def media_delete(request, item_id):
+    if not request.user.is_authenticated:
+        return error("Please sign in first.", status=401)
+    item = owned(MediaItem, item_id, request.user)
+    if item is None:
+        return error("That upload doesn't exist.", status=404)
+    item.delete()  # the post_delete handler in models.py removes the file too
+    return JsonResponse({"ok": True})
