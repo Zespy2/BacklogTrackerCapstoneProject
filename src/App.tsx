@@ -4,6 +4,12 @@ import { confirmPasswordReset, createJournal, deleteAccount, deleteJournal, dele
 import GameSearch from "./GameSearch";
 import { gameStatuses, type Game, type GameStatus, type JournalEntry, type MediaItem } from "./gameTypes";
 
+const formattedDate = new Date().toLocaleDateString('en-GB', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+});
+
 const images = {
   neon: "https://images.unsplash.com/photo-1672872476232-da16b45c9001?auto=format&fit=crop&w=1200&q=85",
   night: "https://images.unsplash.com/photo-1599060052009-24d6d0b0161c?auto=format&fit=crop&w=900&q=85",
@@ -424,6 +430,7 @@ export default function App() {
   const [checkingSession, setCheckingSession] = useState(true);
   const [publicView, setPublicView] = useState<"main" | "about" | "signin">("main");
   const [games, setGames] = useState<Game[]>([]);
+  //   const [games, setGames] = useState<Game[]>([{ id: 1942, title: "Test Game", genre: "Test", platform: "PC", progress: 0, hours: 0, status: "Playing", image: "", color: "#6f4be5" }]);
   const [activeList, setActiveList] = useState("All games");
   const [query, setQuery] = useState("");
   const [showAdd, setShowAdd] = useState(false);
@@ -509,8 +516,8 @@ export default function App() {
         <div className="content">
           {currentView !== "Recommendations" ? <FeaturePage view={currentView} games={games} onAdd={addGame} onRemove={removeGame} onMove={moveGame} notify={notify} onDeleteAccount={handleDeleteAccount} onDragStart={id => setDraggedGameId(id)} onDragEnd={() => setDraggedGameId(null)} onDropToStatus={handleDropToStatus} /> : <>
           <section className="welcome">
-            <div><p className="eyebrow purple">MONDAY, 14 OCTOBER</p><h1>Good evening, {displayName}.</h1><p>Your backlog isn't getting any smaller. Let's change that.</p></div>
-            <div className="streak"><span>7</span><div><strong>day streak</strong><small>Keep it going</small></div></div>
+            <div><p className="eyebrow purple">{formattedDate}</p><h1>Good evening, {displayName}.</h1><p>Your backlog isn't getting any smaller. Let's change that.</p></div>
+            {/* <div className="streak"><span>7</span><div><strong>day streak</strong><small>Keep it going</small></div></div> */}
           </section>
 
           <section className="hero">
