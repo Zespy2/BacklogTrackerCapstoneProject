@@ -36,3 +36,15 @@ export type MediaItem = {
   caption: string;
   createdAt: string;
 };
+
+export type Review = {
+  id: string;
+  igdbId: number;
+  gameTitle: string;
+  gameImage: string;
+  positive: boolean;
+  containsSpoilers: boolean;
+  body: string;
+  createdAt: string;
+  updatedAt: string;
+};

@@ -1,7 +1,7 @@
 // Helpers for talking to the Django backend (backend/accounts/views.py).
 // In development, Vite forwards every request that starts with /api to
 // Django at http://127.0.0.1:8000 (see the "proxy" setting in vite.config.ts).
-import { gameStatuses, type Game, type JournalEntry, type MediaItem } from "./gameTypes";
+import { gameStatuses, type Game, type JournalEntry, type MediaItem, type Review } from "./gameTypes";
 export type User = { id: number; username: string; email: string };
 
 function isGame(value: unknown): value is Game {
@@ -195,4 +195,25 @@ export async function uploadMedia(game: Game, file: File, caption: string): Prom
 
 export async function deleteMedia(id: string): Promise<void> {
   await post(`/api/media/${encodeURIComponent(id)}/delete/`);
+}
+
+export async function listReviews(): Promise<Review[]> {
+  return (await getJson<{ reviews: Review[] }>("/api/reviews/")).reviews;
+}
+
+// Saves a new review, or updates your existing review of the same game.
+export async function saveReview(game: Game, positive: boolean, containsSpoilers: boolean, body: string): Promise<Review> {
+  const data = await post<{ review: Review }>("/api/reviews/", {
+    igdb_id: game.id,
+    game_title: game.title,
+    game_image: game.image,
+    positive,
+    contains_spoilers: containsSpoilers,
+    body,
+  });
+  return data.review;
+}
+
+export async function deleteReview(id: string): Promise<void> {
+  await post(`/api/reviews/${encodeURIComponent(id)}/delete/`);
 }

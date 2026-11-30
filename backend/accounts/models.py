@@ -100,3 +100,30 @@ def delete_media_file(sender, instance, **kwargs):
     if instance.file:
         storage, name = instance.file.storage, instance.file.name
         transaction.on_commit(lambda: storage.delete(name))
+
+
+
+class Review(models.Model):
+    """A player's review of a game: thumbs up/down, a spoiler flag and the text.
+
+    One review per player per game. Posting again for the same game updates it.
+    """
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="reviews")
+    igdb_id = models.PositiveBigIntegerField()
+    game_title = models.CharField(max_length=255)
+    game_image = models.URLField(max_length=500, blank=True)
+    positive = models.BooleanField()
+    contains_spoilers = models.BooleanField(default=False)
+    body = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "igdb_id"], name="one_review_per_game_per_user"),
+        ]
+
+    def __str__(self):
+        return f"{self.user} - {self.game_title} - {'positive' if self.positive else 'negative'}"

@@ -31,7 +31,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.db.models import Sum
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from .models import JournalEntry, MediaItem
+from .models import JournalEntry, MediaItem, Review
 
 User = get_user_model()
 logger = logging.getLogger(__name__)
@@ -558,4 +558,77 @@ def media_delete(request, item_id):
     if item is None:
         return error("That upload doesn't exist.", status=404)
     item.delete()  # the post_delete handler in models.py removes the file too
+    return JsonResponse({"ok": True})
+
+
+
+# ---------------------------------------------------------------------------
+# Reviews
+#
+#   GET  /api/reviews/                list your reviews (most recently edited first)
+#   POST /api/reviews/                JSON {igdb_id, game_title, game_image, positive, contains_spoilers, body}
+#                                     (posting again for the same game updates your review)
+#   POST /api/reviews/<id>/delete/
+# ---------------------------------------------------------------------------
+
+MAX_REVIEW_LENGTH = 5000
+
+
+def review_data(review):
+    return {
+        "id": str(review.pk),
+        "igdbId": review.igdb_id,
+        "gameTitle": review.game_title,
+        "gameImage": review.game_image,
+        "positive": review.positive,
+        "containsSpoilers": review.contains_spoilers,
+        "body": review.body,
+        "createdAt": review.created_at.isoformat(),
+        "updatedAt": review.updated_at.isoformat(),
+    }
+
+
+@require_http_methods(["GET", "POST"])
+def reviews(request):
+    if not request.user.is_authenticated:
+        return error("Please sign in first.", status=401)
+
+    if request.method == "GET":
+        items = Review.objects.filter(user=request.user)
+        return JsonResponse({"reviews": [review_data(r) for r in items]})
+
+    data = read_json(request)
+    game, problem = read_game(data)
+    if problem:
+        return error(problem)
+    if not isinstance(data.get("positive"), bool):
+        return error("Choose Positive or Negative.")
+    body = str(data.get("body", "")).strip()
+    if not body:
+        return error("Write something before publishing.")
+    if len(body) > MAX_REVIEW_LENGTH:
+        return error(f"Reviews can be at most {MAX_REVIEW_LENGTH} characters.")
+
+    review, created = Review.objects.update_or_create(
+        user=request.user,
+        igdb_id=game["igdb_id"],
+        defaults={
+            "game_title": game["game_title"],
+            "game_image": game["game_image"],
+            "positive": data["positive"],
+            "contains_spoilers": data.get("contains_spoilers") is True,
+            "body": body,
+        },
+    )
+    return JsonResponse({"review": review_data(review)}, status=201 if created else 200)
+
+
+@require_POST
+def review_delete(request, review_id):
+    if not request.user.is_authenticated:
+        return error("Please sign in first.", status=401)
+    review = owned(Review, review_id, request.user)
+    if review is None:
+        return error("That review doesn't exist.", status=404)
+    review.delete()
     return JsonResponse({"ok": True})

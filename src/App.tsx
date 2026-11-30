@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { confirmPasswordReset, createJournal, deleteAccount, deleteJournal, deleteMedia, getCurrentUser, listJournal, listMedia, requestPasswordReset, signIn, signOut, signUp, uploadMedia, type User } from "./api";
+import { confirmPasswordReset, createJournal, deleteAccount, deleteJournal, deleteMedia, deleteReview, getCurrentUser, listJournal, listMedia, listReviews, requestPasswordReset, saveReview, signIn, signOut, signUp, uploadMedia, type User } from "./api";
 
 import GameSearch from "./GameSearch";
-import { gameStatuses, type Game, type GameStatus, type JournalEntry, type MediaItem } from "./gameTypes";
+import { gameStatuses, type Game, type GameStatus, type JournalEntry, type MediaItem, type Review } from "./gameTypes";
 
 const formattedDate = new Date().toLocaleDateString('en-GB', {
   weekday: 'long',
@@ -239,7 +239,7 @@ export function FeaturePage({ view, games, onAdd, onRemove, onMove, notify, onDe
 
     {view === "Move games" && <section className="board">{gameStatuses.map(status => <div className="board-column" key={status} onDragOver={e => e.preventDefault()} onDrop={() => onDropToStatus?.(status)}><div><h3>{status}</h3><span>{games.filter(g => g.status === status).length}</span></div>{games.filter(g => g.status === status).map(game => <article key={game.id} draggable onDragStart={() => onDragStart?.(game.id)} onDragEnd={() => onDragEnd?.()}><img src={game.image} alt="" /><div><b>{game.title}</b><small>{game.platform} · {game.hours}h</small><select value={game.status} onChange={e => { const status = gameStatuses.find(candidate => candidate === e.target.value); if (status) onMove(game.id, status); }}>{gameStatuses.map(status => <option key={status}>{status}</option>)}</select><button className="remove-action" onClick={() => onRemove(game.id)}><Icon name="trash" /> Remove</button></div></article>)}</div>)}</section>}
 
-    {view === "Reviews" && (games[0] ? <section className="reviews-layout"><div className="review-editor standalone-card"><p className="collection-label">WRITE A REVIEW</p><div className="review-game">{games[0].image && <img src={games[0].image} alt="" />}<div><b>{games[0].title}</b><span>{games[0].hours} hours played</span></div></div><div className="stars">{[1,2,3,4,5].map(x=><button key={x}><Icon name="star" /></button>)}</div><textarea placeholder="What did you think? Avoid spoilers if you can..." /><div><label><input type="checkbox" /> Contains spoilers</label><button className="primary" onClick={() => notify("Review published")}>Publish review</button></div></div><div className="review-list"><p className="collection-label">YOUR REVIEWS</p><p className="igdb-message">Your reviews will appear here once they are saved.</p></div></section> : <p className="igdb-message">Add a game to your library before writing a review.</p>)}
+    {view === "Reviews" && <ReviewsView games={games} notify={notify} />}
 
     {view === "Journal" && <JournalView games={games} notify={notify} />}
 
@@ -247,6 +247,102 @@ export function FeaturePage({ view, games, onAdd, onRemove, onMove, notify, onDe
 
     {view === "Media" && <MediaView games={games} notify={notify} />}
   </div>;
+}
+// ---- Reviews ----------------------------------------------------------------
+// Left: pick a game, mark it Positive or Negative, flag spoilers, write the review.
+// Right: your saved reviews. Publishing again for the same game updates that review.
+function ReviewsView({ games, notify }: { games: Game[]; notify: (message: string) => void }) {
+  const [reviews, setReviews] = useState<Review[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [gameId, setGameId] = useState("");
+  const [positive, setPositive] = useState<boolean | null>(null);
+  const [spoilers, setSpoilers] = useState(false);
+  const [body, setBody] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const selected = games.find(game => String(game.id) === gameId) ?? games[0];
+  const existing = selected ? reviews.find(review => review.igdbId === selected.id) : undefined;
+
+  useEffect(() => {
+    listReviews()
+      .then(setReviews)
+      .catch(err => setError(err instanceof Error ? err.message : "Couldn't load your reviews."))
+      .finally(() => setLoading(false));
+  }, []);
+
+  // Load a saved review back into the form so it can be edited
+  const edit = (review: Review) => {
+    setGameId(String(review.igdbId));
+    setPositive(review.positive);
+    setSpoilers(review.containsSpoilers);
+    setBody(review.body);
+    setError("");
+  };
+
+  const publish = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selected || positive === null || !body.trim()) return;
+    setSaving(true); setError("");
+    try {
+      const saved = await saveReview(selected, positive, spoilers, body.trim());
+      setReviews(prev => [saved, ...prev.filter(review => review.id !== saved.id)]);
+      setPositive(null); setSpoilers(false); setBody("");
+      notify(existing ? "Review updated" : "Review published");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't save your review.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const remove = async (id: string) => {
+    try {
+      await deleteReview(id);
+      setReviews(prev => prev.filter(review => review.id !== id));
+      notify("Review deleted");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Couldn't delete that review.");
+    }
+  };
+
+  return <section className="reviews-layout">
+    <form className="review-editor standalone-card content-composer" onSubmit={publish}>
+      <p className="collection-label">{existing ? "EDIT YOUR REVIEW" : "WRITE A REVIEW"}</p>
+      {games.length === 0 ? <p className="igdb-message">Add a game to your library before writing a review.</p> : <>
+        <label>Game<select value={selected ? String(selected.id) : ""} onChange={e => setGameId(e.target.value)}>{games.map(game => <option key={game.id} value={game.id}>{game.title}</option>)}</select></label>
+        <div className="review-options">
+          <div className="review-verdict" role="group" aria-label="Recommendation">
+            <button type="button" className={positive === true ? "verdict-positive selected" : "verdict-positive"} aria-pressed={positive === true} onClick={() => setPositive(true)}>👍 Positive</button>
+            <button type="button" className={positive === false ? "verdict-negative selected" : "verdict-negative"} aria-pressed={positive === false} onClick={() => setPositive(false)}>👎 Negative</button>
+          </div>
+          <label className="spoiler-toggle"><input type="checkbox" checked={spoilers} onChange={e => setSpoilers(e.target.checked)} /> Contains spoilers</label>
+        </div>
+        <label>Review<textarea value={body} maxLength={5000} placeholder="What did you think?" onChange={e => setBody(e.target.value)} /></label>
+        <div className="composer-actions"><span>{body.length} / 5000</span><button type="submit" className="primary" disabled={saving || positive === null || !body.trim()}>{saving ? "Saving…" : existing ? "Update review" : "Publish review"}</button></div>
+      </>}
+      {error && <p className="igdb-message igdb-error" role="alert">{error}</p>}
+    </form>
+
+    <div className="review-list">
+      <p className="collection-label">YOUR REVIEWS</p>
+      {loading ? <p className="igdb-message">Loading your reviews…</p> : reviews.length === 0 ? <p className="igdb-message">You haven't written any reviews yet.</p> :
+        reviews.map(review => <article key={review.id}>
+          {review.gameImage ? <img src={review.gameImage} alt="" /> : <div className="cover-unavailable">No cover</div>}
+          <div className="review-saved">
+            <b>{review.gameTitle}</b>
+            <div className="review-badges">
+              <span className={review.positive ? "review-badge positive" : "review-badge negative"}>{review.positive ? "👍 Positive" : "👎 Negative"}</span>
+              <span className="review-badge spoiler">Contains spoilers: {review.containsSpoilers ? "Yes" : "No"}</span>
+            </div>
+            <p className="journal-body">{review.body}</p>
+            <div className="review-actions">
+              <button type="button" className="text-button content-delete" onClick={() => edit(review)}>Edit</button>
+              <button type="button" className="text-button content-delete" onClick={() => remove(review.id)}><Icon name="trash" size={13} /> Delete</button>
+            </div>
+          </div>
+        </article>)}
+    </div>
+  </section>;
 }
 // ---- Journal ----------------------------------------------------------------
 // Top: pick one of your "Playing" games and write an entry. Below: your entries.
@@ -557,7 +653,7 @@ export default function App() {
               </div></div>
               <div className="card-info"><div><small>{game.genre}</small><h3>{game.title}</h3></div><span className="rating"><Icon name="star" size={13} />{game.score}</span></div>
               <div className="progress-row"><div><i style={{ width: `${game.progress}%`, background: game.color }} /></div><span>{game.progress}%</span></div>
-              <div className="card-meta"><span><Icon name="clock" size={14} />{game.hours}h played</span><button onClick={() => notify("Review editor opened")}>Write review</button></div>
+              <div className="card-meta"><span><Icon name="clock" size={14} />{game.hours}h played</span><button onClick={() => setCurrentView("Reviews")}>Write review</button></div>
             </article>)}
           </section>
 
