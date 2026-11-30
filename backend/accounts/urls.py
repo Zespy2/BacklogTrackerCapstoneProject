@@ -17,4 +17,6 @@ urlpatterns = [
     path("journal/<str:entry_id>/delete/", views.journal_delete, name="journal_delete"),
     path("media/", views.media, name="media"),
     path("media/<str:item_id>/delete/", views.media_delete, name="media_delete"),
+    path("reviews/", views.reviews, name="reviews"),
+    path("reviews/<str:review_id>/delete/", views.review_delete, name="review_delete"),
 ]

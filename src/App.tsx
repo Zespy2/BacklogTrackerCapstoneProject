@@ -525,8 +525,8 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
   const [publicView, setPublicView] = useState<"main" | "about" | "signin">("main");
-  const [games, setGames] = useState<Game[]>([]);
-  //   const [games, setGames] = useState<Game[]>([{ id: 1942, title: "Test Game", genre: "Test", platform: "PC", progress: 0, hours: 0, status: "Playing", image: "", color: "#6f4be5" }]);
+  //const [games, setGames] = useState<Game[]>([]);
+  const [games, setGames] = useState<Game[]>([{ id: 1942, title: "Test Game", genre: "Test", platform: "PC", progress: 0, hours: 0, status: "Playing", image: "", color: "#6f4be5" }]);
   const [activeList, setActiveList] = useState("All games");
   const [query, setQuery] = useState("");
   const [showAdd, setShowAdd] = useState(false);
