@@ -230,7 +230,12 @@ class MediaApiTests(ContentTestCase):
         super().setUp()
         media_root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, media_root, ignore_errors=True)
-        temp_media = override_settings(MEDIA_ROOT=media_root)
+        # Always use a temporary local folder in tests, even if CLOUDINARY_URL is set,
+        # so running the tests never uploads anything to Cloudinary.
+        temp_media = override_settings(MEDIA_ROOT=media_root, STORAGES={
+            "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+            "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+        })
         temp_media.enable()
         self.addCleanup(temp_media.disable)
 
@@ -359,3 +364,35 @@ class ReviewApiTests(ContentTestCase):
         self.assertEqual(self.post_json(f"/api/reviews/{review_id}/delete/", client=self.bob_client).status_code, 404)
         self.assertEqual(self.post_json(f"/api/reviews/{review_id}/delete/").status_code, 200)
         self.assertEqual(Review.objects.count(), 0)
+
+        
+
+class CloudinaryStorageTests(TestCase):
+    """Checks what gets sent to Cloudinary, using fakes so nothing is really uploaded."""
+
+    def setUp(self):
+        from .models import CloudinaryMediaStorage
+
+        self.storage = CloudinaryMediaStorage()
+
+    @patch("cloudinary.uploader.upload")
+    def test_videos_upload_as_video(self, upload):
+        from django.core.files.base import ContentFile
+
+        name = self.storage.save("users/1/games/1942/abc123.mp4", ContentFile(MP4_BYTES))
+        self.assertEqual(name, "users/1/games/1942/abc123.mp4")
+        upload.assert_called_once()
+        self.assertEqual(upload.call_args.kwargs["public_id"], "users/1/games/1942/abc123")
+        self.assertEqual(upload.call_args.kwargs["resource_type"], "video")
+
+    @patch("cloudinary.uploader.upload")
+    def test_screenshots_upload_as_image(self, upload):
+        from django.core.files.base import ContentFile
+
+        self.storage.save("users/1/games/1942/def456.png", ContentFile(PNG_BYTES))
+        self.assertEqual(upload.call_args.kwargs["resource_type"], "image")
+
+    @patch("cloudinary.uploader.destroy")
+    def test_delete_removes_from_cloudinary(self, destroy):
+        self.storage.delete("users/1/games/1942/abc123.mp4")
+        destroy.assert_called_once_with("users/1/games/1942/abc123", resource_type="video", invalidate=True)
