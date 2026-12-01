@@ -1,5 +1,11 @@
+import uuid
+from pathlib import PurePosixPath
+
+from django.conf import settings
 from django.contrib.auth.models import AbstractUser
-from django.db import models
+from django.db import models, transaction
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
 
 
 class User(AbstractUser):
@@ -19,3 +25,105 @@ class User(AbstractUser):
 
     def __str__(self):
         return self.username
+
+
+
+# ---------------------------------------------------------------------------
+# Journal entries and uploaded screenshots / videos
+#
+# Games aren't saved in the database yet (the library lives in React state),
+# so each record keeps its own copy of the IGDB id, title and cover URL.
+# When a Game model exists, swap those three fields for a ForeignKey to it.
+# ---------------------------------------------------------------------------
+
+
+class JournalEntry(models.Model):
+    """One note a player wrote about a game they're playing."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="journal_entries")
+    igdb_id = models.PositiveBigIntegerField()
+    game_title = models.CharField(max_length=255)
+    game_image = models.URLField(max_length=500, blank=True)
+    body = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name_plural = "journal entries"
+
+    def __str__(self):
+        return f"{self.user} - {self.game_title} - {self.created_at:%Y-%m-%d}"
+
+
+def media_upload_path(instance, filename):
+    """users/<user id>/games/<igdb id>/<random name>.<ext> (random so nobody can guess file URLs)."""
+    extension = PurePosixPath(filename).suffix.lower()
+    return f"users/{instance.user_id}/games/{instance.igdb_id}/{uuid.uuid4().hex}{extension}"
+
+
+class MediaItem(models.Model):
+    """A screenshot or video clip a player uploaded for a game.
+
+    The file itself goes to whatever settings.STORAGES["default"] points at
+    (local disk now, S3/R2/etc. later). Only this small record is in the database.
+    """
+
+    IMAGE = "image"
+    VIDEO = "video"
+    KIND_CHOICES = [(IMAGE, "Screenshot"), (VIDEO, "Video")]
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="media_items")
+    igdb_id = models.PositiveBigIntegerField()
+    game_title = models.CharField(max_length=255)
+    game_image = models.URLField(max_length=500, blank=True)
+    kind = models.CharField(max_length=10, choices=KIND_CHOICES)
+    file = models.FileField(upload_to=media_upload_path, max_length=300)
+    content_type = models.CharField(max_length=100)
+    size = models.PositiveBigIntegerField()
+    caption = models.CharField(max_length=300, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.user} - {self.game_title} - {self.kind}"
+
+
+@receiver(post_delete, sender=MediaItem)
+def delete_media_file(sender, instance, **kwargs):
+    """Delete the stored file when its record is deleted.
+
+    Also runs when an account is deleted, because that cascades to the
+    user's MediaItems, so their uploads don't stay in storage.
+    """
+    if instance.file:
+        storage, name = instance.file.storage, instance.file.name
+        transaction.on_commit(lambda: storage.delete(name))
+
+
+
+class Review(models.Model):
+    """A player's review of a game: thumbs up/down, a spoiler flag and the text.
+
+    One review per player per game. Posting again for the same game updates it.
+    """
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="reviews")
+    igdb_id = models.PositiveBigIntegerField()
+    game_title = models.CharField(max_length=255)
+    game_image = models.URLField(max_length=500, blank=True)
+    positive = models.BooleanField()
+    contains_spoilers = models.BooleanField(default=False)
+    body = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "igdb_id"], name="one_review_per_game_per_user"),
+        ]
+
+    def __str__(self):
+        return f"{self.user} - {self.game_title} - {'positive' if self.positive else 'negative'}"
