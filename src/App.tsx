@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { deleteAccount, getCurrentUser, signIn, signOut, signUp, type User } from "./api";
+import { getAIRecommendation, type AIRecommendation } from "./api";
 
 type Game = {
   id: number;
@@ -26,6 +27,13 @@ const initialGames: Game[] = [
   { id: 2, title: "Midnight Circuit", genre: "Racing", platform: "PS5", progress: 34, hours: 14, status: "Playing", image: images.night, color: "#e84f8a", score: 4.6 },
   { id: 3, title: "The Last Signal", genre: "Adventure", platform: "PC", progress: 12, hours: 4, status: "Backlog", image: images.city, color: "#489bb8", score: 4.7 },
   { id: 4, title: "Citadel Zero", genre: "Strategy", platform: "Xbox", progress: 0, hours: 0, status: "Backlog", image: images.tower, color: "#e19645", score: 4.5 },
+];
+
+const cozyGames: Game[] = [
+  { id: 1, title: "Stardew Valley", genre: "Farming Simulation", platform: "PC", progress: 65, hours: 42, status: "Playing", image: images.neon, color: "#86a873", score: 4.9 },
+  { id: 2, title: "Animal Crossing: New Horizons", genre: "Life Simulation", platform: "Switch", progress: 100, hours: 80, status: "Completed", image: images.night, color: "#e8b4a0", score: 4.8 },
+  { id: 3, title: "Disney Dreamlight Valley", genre: "Cozy Adventure", platform: "PC", progress: 0, hours: 0, status: "Backlog", image: images.city, color: "#b8a4df", score: 4.7 },
+  { id: 4, title: "Unpacking", genre: "Cozy Puzzle", platform: "PC", progress: 100, hours: 8, status: "Completed", image: images.tower, color: "#e1c16e", score: 4.8 },
 ];
 
 const Icon = ({ name, size = 18 }: { name: string; size?: number }) => {
@@ -235,10 +243,72 @@ export default function App() {
   const [toast, setToast] = useState("");
   const [currentView, setCurrentView] = useState("Recommendations");
 
+const [aiRecommendation, setAIRecommendation] = useState<AIRecommendation | null>(null);
+const [aiLoading, setAILoading] = useState(false);
+const [aiError, setAIError] = useState("");
+const [previousRecommendations, setPreviousRecommendations] = useState<string[]>([]);
+// Load the appropriate demo library for the signed-in account
+useEffect(() => {
+  if (!user) return;
+
+  if (user.email.toLowerCase() === "cozygamer@example.com") {
+    setGames(cozyGames);
+  } else {
+    setGames(initialGames);
+  }
+
+  setAIRecommendation(null);
+  setPreviousRecommendations([]);
+  setAIError("");
+  setActiveList("All games");
+  setQuery("");
+}, [user]);
+
   const visibleGames = useMemo(() => games.filter(g => (activeList === "All games" || g.status === activeList) && g.title.toLowerCase().includes(query.toLowerCase())), [games, activeList, query]);
   const notify = (message: string) => { setToast(message); window.setTimeout(() => setToast(""), 2200); };
   const addGame = (game: Game) => { if (!games.some(g => g.id === game.id)) setGames([...games, game]); setShowAdd(false); notify(`${game.title} added to your backlog`); };
   const moveGame = (id: number, status: string) => { setGames(games.map(g => g.id === id ? { ...g, status, progress: status === "Completed" ? 100 : g.progress } : g)); notify(`Game moved to ${status}`); };
+  const handleAIRecommendation = async () => {
+  setAILoading(true);
+  setAIError("");
+  setAIRecommendation(null);
+
+  try {
+    const backlogGames = games.map(game => ({
+  title: game.title,
+  genre: game.genre,
+  status: game.status,
+}));
+
+    if (backlogGames.length === 0) {
+      setAIError("Add a game to your backlog first.");
+      return;
+    }
+
+    const result = await getAIRecommendation(
+  backlogGames,
+  [],
+  previousRecommendations
+);
+
+if (result.source === "gemini" && result.game) {
+  setPreviousRecommendations(prev =>
+    prev.includes(result.game!)
+      ? prev
+      : [...prev, result.game!]
+  );
+}
+    setAIRecommendation(result);
+  } catch (error) {
+    setAIError(
+      error instanceof Error
+        ? error.message
+        : "Unable to generate a recommendation."
+    );
+  } finally {
+    setAILoading(false);
+  }
+};
 
   // When the page first loads, ask Django whether this browser is already signed in
   useEffect(() => { getCurrentUser().then(u => { setUser(u); setCheckingSession(false); }); }, []);
@@ -332,7 +402,48 @@ export default function App() {
           <section className="lower-grid">
             <div className="recommend">
               <div className="section-title"><div><p className="eyebrow">MADE FOR YOU</p><h2>Your next obsession</h2></div><button>See all →</button></div>
-              <div className="recommend-card"><img src={images.tower} alt="City towers at night" /><div><span className="match">94% MATCH</span><h3>Citadel Zero</h3><p>A tactical city-builder shaped by impossible choices.</p><div><button className="primary small" onClick={() => addGame(initialGames[3])}><Icon name="plus" /> Add to backlog</button><button className="icon-button"><Icon name="play" /></button><button className="icon-button"><Icon name="link" /></button></div></div></div>
+              <div className="recommend-card">
+  <img
+    src={
+      games.find(g => g.title === aiRecommendation?.game)?.image
+      ?? images.tower
+    }
+    alt="Recommended game artwork"
+  />
+
+  <div>
+    <span className="match">
+      {aiRecommendation
+        ? aiRecommendation.source === "gemini"
+          ? "GEMINI AI RECOMMENDATION"
+          : "FALLBACK RECOMMENDATION"
+        : "AI GAME RECOMMENDATIONS"}
+    </span>
+
+    <h3>
+      {aiRecommendation?.game ?? "Discover your next game"}
+    </h3>
+
+    <p>
+      {aiRecommendation?.reason
+        ?? "Let Gemini help you choose what to play next from your backlog."}
+    </p>
+
+    <div>
+      <button
+        className="primary small"
+        onClick={handleAIRecommendation}
+        disabled={aiLoading}
+      >
+        {aiLoading ? "Thinking..." : "Recommend with Gemini AI"}
+      </button>
+    </div>
+
+    {aiError && (
+      <p role="alert">{aiError}</p>
+    )}
+  </div>
+</div>
             </div>
             <div className="activity">
               <div className="section-title"><div><p className="eyebrow">JOURNAL</p><h2>Recent activity</h2></div><button>Open journal →</button></div>

@@ -6,8 +6,11 @@ the internet: set a new SECRET_KEY, set DEBUG = False, and fill in
 ALLOWED_HOSTS.
 """
 from pathlib import Path
+import os
+from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR / ".env", override=True)
 
 # Development-only key. Replace before deploying anywhere public.
 SECRET_KEY = "django-insecure-dev-only-change-me-before-deploying"

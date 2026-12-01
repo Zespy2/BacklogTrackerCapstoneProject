@@ -14,7 +14,7 @@ async function ensureCsrfCookie() {
   if (!getCookie("csrftoken")) await fetch("/api/csrf/", { credentials: "same-origin" });
 }
 
-async function post(path: string, body: object = {}): Promise<{ user?: User | null }> {
+async function post<T = { user?: User | null }>(path: string, body: object = {}): Promise<T> {
   await ensureCsrfCookie();
   let response: Response;
   try {
@@ -63,4 +63,25 @@ export async function signOut(): Promise<void> {
 
 export async function deleteAccount(password: string): Promise<void> {
   await post("/api/delete-account/", { password });
+}
+
+// Gemini AI game recommendation
+export type AIRecommendation = {
+  game: string | null;
+  reason: string;
+  source: string;
+};
+
+
+export async function getAIRecommendation(
+  games: { title: string; genre?: string; status?: string }[],
+  favoriteGenres: string[] = [],
+  previousRecommendations: string[] = []
+): Promise<AIRecommendation> {
+  console.log("Recommendation history being sent:", previousRecommendations);
+  return post<AIRecommendation>("/api/recommendations/", {
+    games,
+    favorite_genres: favoriteGenres,
+    previous_recommendations: previousRecommendations,
+  });
 }

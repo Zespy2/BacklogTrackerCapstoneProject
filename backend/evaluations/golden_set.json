@@ -4,31 +4,31 @@
     "id": 1,
     "games": [{"title": "Elden Ring"}],
     "favorite_genres": ["RPG"],
-    "expected_games": ["Elden Ring"]
+    "expected_games": ["Lies of P"]
   },
   {
     "id": 2,
     "games": [{"title": "Stardew Valley"}],
     "favorite_genres": ["Simulation"],
-    "expected_games": ["Stardew Valley"]
+    "expected_games": ["Coral Island"]
   },
   {
     "id": 3,
     "games": [{"title": "Minecraft"}],
     "favorite_genres": ["Sandbox"],
-    "expected_games": ["Minecraft"]
+    "expected_games": ["Terraria"]
   },
   {
     "id": 4,
     "games": [{"title": "The Witcher 3"}],
     "favorite_genres": ["RPG"],
-    "expected_games": ["The Witcher 3"]
+    "expected_games": ["Dragon Age: Inquisition"]
   },
   {
     "id": 5,
     "games": [{"title": "Hades"}],
     "favorite_genres": ["Action"],
-    "expected_games": ["Hades"]
+    "expected_games": ["Dead Cells"]
   },
   {
     "id": 6,
@@ -37,7 +37,7 @@
       {"title": "Stardew Valley"}
     ],
     "favorite_genres": ["RPG"],
-    "expected_games": ["Elden Ring"]
+    "expected_games": ["Baldur's Gate 3"]
   },
   {
     "id": 7,
@@ -46,7 +46,7 @@
       {"title": "Hades"}
     ],
     "favorite_genres": ["Action"],
-    "expected_games": ["Hades"]
+    "expected_games": ["Risk of Rain 2"]
   },
   {
     "id": 8,
@@ -55,7 +55,7 @@
       {"title": "The Witcher 3"}
     ],
     "favorite_genres": ["Simulation"],
-    "expected_games": ["Stardew Valley"]
+    "expected_games": ["My Time at Sandrock"]
   },
   {
     "id": 9,
@@ -64,7 +64,7 @@
       {"title": "Elden Ring"}
     ],
     "favorite_genres": ["RPG"],
-    "expected_games": ["Elden Ring"]
+    "expected_games": ["Hollow Knight"]
   },
   {
     "id": 10,
@@ -73,7 +73,7 @@
       {"title": "Stardew Valley"}
     ],
     "favorite_genres": ["Sandbox"],
-    "expected_games": ["Minecraft"]
+    "expected_games": ["Core Keeper"]
   },
   {
     "id": 11,
@@ -82,7 +82,7 @@
       {"title": "Hades"}
     ],
     "favorite_genres": ["RPG"],
-    "expected_games": ["The Witcher 3"]
+    "expected_games": ["Divinity: Original Sin 2"]
   },
   {
     "id": 12,
@@ -91,7 +91,7 @@
       {"title": "Elden Ring"}
     ],
     "favorite_genres": ["Simulation"],
-    "expected_games": ["Stardew Valley"]
+    "expected_games": ["Sun Haven"]
   },
   {
     "id": 13,
@@ -100,7 +100,7 @@
       {"title": "Minecraft"}
     ],
     "favorite_genres": ["Sandbox"],
-    "expected_games": ["Minecraft"]
+    "expected_games": ["Don't Starve"]
   },
   {
     "id": 14,
@@ -109,7 +109,7 @@
       {"title": "The Witcher 3"}
     ],
     "favorite_genres": ["RPG"],
-    "expected_games": ["Elden Ring", "The Witcher 3"]
+    "expected_games": ["Dark Souls III", "Dragon's Dogma 2"]
   },
   {
     "id": 15,

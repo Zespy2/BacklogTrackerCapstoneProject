@@ -21,15 +21,15 @@ class RecommendationTests(SimpleTestCase):
         result = recommend_game(self.games)
 
         self.assertEqual(result["source"], "fallback")
-        self.assertEqual(result["game"], "Elden Ring")
+        self.assertIsNone(result["game"])
 
     @patch.dict(os.environ, {"GEMINI_API_KEY": "fake-test-key"})
     @patch("recommendations.services.genai.Client")
     def test_successful_gemini_response(self, mock_client):
         mock_response = MagicMock()
         mock_response.text = json.dumps({
-            "game": "Stardew Valley",
-            "reason": "A relaxing game to play next.",
+            "game": "Hollow Knight",
+            "reason": "A challenging adventure with exploration.",
         })
 
         mock_client.return_value.models.generate_content.return_value = (
@@ -39,7 +39,11 @@ class RecommendationTests(SimpleTestCase):
         result = recommend_game(self.games)
 
         self.assertEqual(result["source"], "gemini")
-        self.assertEqual(result["game"], "Stardew Valley")
+        self.assertEqual(result["game"], "Hollow Knight")
+        self.assertNotIn(
+            result["game"],
+            [game["title"] for game in self.games],
+        )
 
     @patch.dict(os.environ, {"GEMINI_API_KEY": "fake-test-key"})
     @patch("recommendations.services.genai.Client")
@@ -51,7 +55,7 @@ class RecommendationTests(SimpleTestCase):
         result = recommend_game(self.games)
 
         self.assertEqual(result["source"], "fallback")
-        self.assertEqual(result["game"], "Elden Ring")
+        self.assertIsNone(result["game"])
 
     @patch.dict(os.environ, {"GEMINI_API_KEY": "fake-test-key"})
     @patch("recommendations.services.genai.Client")
@@ -63,6 +67,7 @@ class RecommendationTests(SimpleTestCase):
         result = recommend_game(self.games)
 
         self.assertEqual(result["source"], "fallback")
+        self.assertIsNone(result["game"])
 
     @patch.dict(os.environ, {"GEMINI_API_KEY": "fake-test-key"})
     @patch("recommendations.services.genai.Client")
@@ -77,13 +82,32 @@ class RecommendationTests(SimpleTestCase):
         result = recommend_game(self.games)
 
         self.assertEqual(result["source"], "fallback")
+        self.assertIsNone(result["game"])
 
     @patch.dict(os.environ, {"GEMINI_API_KEY": "fake-test-key"})
     @patch("recommendations.services.genai.Client")
-    def test_game_outside_backlog_uses_fallback(self, mock_client):
+    def test_game_outside_backlog_is_accepted(self, mock_client):
         mock_response = MagicMock()
         mock_response.text = json.dumps({
             "game": "Minecraft",
+            "reason": "Try this creative sandbox game.",
+        })
+
+        mock_client.return_value.models.generate_content.return_value = (
+            mock_response
+        )
+
+        result = recommend_game(self.games)
+
+        self.assertEqual(result["source"], "gemini")
+        self.assertEqual(result["game"], "Minecraft")
+
+    @patch.dict(os.environ, {"GEMINI_API_KEY": "fake-test-key"})
+    @patch("recommendations.services.genai.Client")
+    def test_game_inside_backlog_is_rejected(self, mock_client):
+        mock_response = MagicMock()
+        mock_response.text = json.dumps({
+            "game": "Elden Ring",
             "reason": "Try this game.",
         })
 
@@ -94,10 +118,7 @@ class RecommendationTests(SimpleTestCase):
         result = recommend_game(self.games)
 
         self.assertEqual(result["source"], "fallback")
-        self.assertIn(
-            result["game"],
-            ["Elden Ring", "Stardew Valley"],
-        )
+        self.assertIsNone(result["game"])
 
     @patch("recommendations.services.genai.Client")
     def test_empty_backlog_does_not_call_ai(self, mock_client):
@@ -106,3 +127,25 @@ class RecommendationTests(SimpleTestCase):
         self.assertEqual(result["source"], "fallback")
         self.assertIsNone(result["game"])
         mock_client.assert_not_called()
+    
+    @patch.dict(os.environ, {"GEMINI_API_KEY": "fake-test-key"})
+    @patch("recommendations.services.genai.Client")
+    def test_previous_recommendation_is_rejected(self, mock_client):
+        mock_response = MagicMock()
+        mock_response.text = json.dumps({
+            "game": "Hollow Knight",
+            "reason": "A challenging adventure game.",
+        })
+
+        mock_client.return_value.models.generate_content.return_value = (
+            mock_response
+        )
+
+        result = recommend_game(
+            self.games,
+            previous_recommendations=["Hollow Knight"],
+        )
+
+        self.assertEqual(result["source"], "fallback")
+        self.assertIsNone(result["game"])
+
