@@ -92,14 +92,3 @@ jobs:
       - name: Run AI evaluation suite
         working-directory: ./backend
         run: python evaluations/run_evals.py
-
-  deploy:
-    name: Deploy
-    needs: test
-    # Only deploy after changes are mergedinto main (not on PRs)
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Deploy application
-        run: echo "Tests passed. Deploying application..."
-        # Note: this will have to be reworked to properly deploy to a URL, but for the purposes of the assignment currently it'll do.
