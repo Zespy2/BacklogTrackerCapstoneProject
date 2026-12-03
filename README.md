@@ -67,6 +67,7 @@ The following describes the **planned tests** for the application. It does not c
 Unit tests check individual functions or components in isolation.
 
 **What unit tests cover:**
+
 - Validating game entries and required fields.
 - Adding or removing a game from a backlog.
 - Changing a game's status (for example, Not Started, In Progress, or Completed).
@@ -80,12 +81,14 @@ Unit tests check individual functions or components in isolation.
 Integration tests verify that different parts of the system work together correctly. They ensure that modules communicate properly and that data flows as expected.
 
 **What integration tests cover:**
+
 - Adding/editing games and syncing to the database.
 - Authentication and user profile retrieval.
 - Recommendations engine using stored preferences.
 - Notes, tags, and platform data interacting with game objects.
 
 **Success looks like:**
+
 - Combined features behave consistently.
 - Data is stored, retrieved, and updated correctly.
 - No mismatches between frontend and backend logic.
@@ -95,16 +98,17 @@ Integration tests verify that different parts of the system work together correc
 System tests validate the entire application from the user's perspective. They simulate real workflows to ensure the full system behaves correctly.
 
 **What system tests cover:**
+
 - Creating an account and logging in.
 - Adding games, editing details, and tracking progress.
 - Viewing recommendations and analytics.
 - Managing friends and shared progress.
 
 **Success looks like:**
+
 - The user can complete major workflows without errors.
 - UI, backend, and database behave consistently.
 - The system remains stable under typical usage patterns.
-
   ## Sprint 2: Implementation and CI/CD Development
 
 ### Current Project Implementation
@@ -129,12 +133,12 @@ The pipeline runs automatically when code is pushed to `main` or when a pull req
 
 ### Pipeline Stages
 
-| Stage | Description |
-|---|---|
-| Setup | Checks out the repository and configures Python. |
-| Dependencies | Installs the project's Python dependencies. |
-| Test | Executes Django automated tests and builds the React frontend using pnpm and Vite. |
-| Deploy | Depends on successful tests. Currently contains a placeholder deployment command that must be replaced with an actual deployment process. |
+| Stage        | Description                                                                                                                               |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Setup        | Checks out the repository and configures Python.                                                                                          |
+| Dependencies | Installs the project's Python dependencies.                                                                                               |
+| Test         | Executes Django automated tests and builds the React frontend using pnpm and Vite.                                                        |
+| Deploy       | Depends on successful tests. Currently contains a placeholder deployment command that must be replaced with an actual deployment process. |
 
 The Test stage checks that the backend tests pass and that the frontend can successfully build.
 
@@ -187,10 +191,9 @@ Pull Request #16 was merged after a teammate's approval. Pull Request #22 added 
 
 **Kanban board:** https://github.com/users/Zespy2/projects/1
 
-**Selected Epics and Completed User Stories:** 
+**Selected Epics and Completed User Stories:**
 Tech Story:
 https://github.com/Zespy2/BacklogTrackerCapstoneProject/issues/25
-
 
 ## Local Development Setup
 
@@ -217,7 +220,7 @@ cd backend
 # Set these in the shell before starting Django (do not commit credentials).
 export IGDB_CLIENT_ID="your-twitch-client-id"
 export IGDB_CLIENT_SECRET="your-twitch-client-secret"
-export RESEND_API_KEY="your-resend-api-key"
+export RESEND_EMAIL_API="your-resend-api-key"
 python manage.py migrate
 python manage.py runserver
 ```
@@ -295,6 +298,7 @@ The feature supports our Product Goal by helping users decide which game to play
 The AI recommendation logic is implemented in Python through our Django backend.
 
 **Implementation files:**
+
 - `backend/recommendations/services.py` — Handles the Gemini API request, response validation, and fallback behavior.
 - `backend/prompts/recommendation_v1.txt` — Stores the version-controlled recommendation prompt.
 
@@ -328,6 +332,7 @@ Our team created an evaluation suite to test the AI recommendation feature again
 The dataset contains 15 examples with sample game backlogs, user genre preferences, and expected recommendations.
 
 **Evaluation files:**
+
 - `backend/evaluations/golden_set.json`
 - `backend/evaluations/run_evals.py`
 
@@ -360,13 +365,13 @@ The script prints the results and returns an unsuccessful exit status if either 
 
 The GitHub Actions evaluation completed successfully on November 22, 2026.
 
-| Evaluation Metric | Result | Required Threshold |
-|---|---|---|
-| Golden test cases | 15 | At least 15 |
-| Mocked runs per case | 3 | Three configured |
-| Hallucination score | 100% | 100% |
-| Reported consistency score | 100% | 95% |
-| Overall evaluation | PASSED | PASS |
+| Evaluation Metric          | Result | Required Threshold |
+| -------------------------- | ------ | ------------------ |
+| Golden test cases          | 15     | At least 15        |
+| Mocked runs per case       | 3      | Three configured   |
+| Hallucination score        | 100%   | 100%               |
+| Reported consistency score | 100%   | 95%                |
+| Overall evaluation         | PASSED | PASS               |
 
 These results demonstrate the application's behavior under mocked AI responses. They should not be interpreted as independently measured Gemini recommendation quality.
 
@@ -403,6 +408,7 @@ The feature helps players decide which game to play next based on their existing
 The recommendation system is implemented using Python and Django, with the AI service communicating with Google's Gemini API.
 
 **Implementation Files:**
+
 - `backend/recommendations/services.py` — Handles the AI API request, validates recommendations, and provides fallback behavior.
 - `backend/prompts/recommendation_v1.txt` — Stores the version-controlled AI prompt.
 - `backend/recommendations/tests.py` — Contains automated recommendation and fallback tests.
@@ -434,6 +440,7 @@ Automated tests verify these scenarios using mocked AI responses without making 
 Our team developed an evaluation suite using a golden dataset of 15 test cases containing example game backlogs, genre preferences, and expected recommendations.
 
 **Evaluation Files:**
+
 - `backend/evaluations/golden_set.json`
 - `backend/evaluations/run_evals.py`
 
@@ -466,13 +473,13 @@ The script prints evaluation scores and returns an unsuccessful exit status if a
 
 The GitHub Actions evaluation completed successfully on November 22, 2026.
 
-| Metric | Result | Threshold |
-|---|---|---|
-| Golden Test Cases | 15 | At least 15 |
-| Runs Per Test Case | 3 | 3 configured |
-| Hallucination Score | 100% | 100% |
-| Reported Consistency Score | 100% | 95% |
-| Overall Result | PASSED | PASS |
+| Metric                     | Result | Threshold    |
+| -------------------------- | ------ | ------------ |
+| Golden Test Cases          | 15     | At least 15  |
+| Runs Per Test Case         | 3      | 3 configured |
+| Hallucination Score        | 100%   | 100%         |
+| Reported Consistency Score | 100%   | 95%          |
+| Overall Result             | PASSED | PASS         |
 
 These results demonstrate application behavior under mocked AI responses. They do not independently measure the quality or consistency of live Gemini responses.
 
@@ -509,10 +516,12 @@ The project backlog currently contains **9 closed story-labeled issues: 7 user s
 This epic focuses on allowing users to create accounts, sign in, and manage account information securely.
 
 Completed user stories:
+
 - [Issue #2 — Account Management](https://github.com/Zespy2/BacklogTrackerCapstoneProject/issues/2)
 - [Issue #34 — Forgot Password](https://github.com/Zespy2/BacklogTrackerCapstoneProject/issues/34)
 
 Additional completed tasks:
+
 - [Issue #9 — Create Account Page](https://github.com/Zespy2/BacklogTrackerCapstoneProject/issues/9)
 - [Issue #10 — Sign In Page](https://github.com/Zespy2/BacklogTrackerCapstoneProject/issues/10)
 
@@ -521,6 +530,7 @@ Additional completed tasks:
 This epic focuses on organizing game collections and providing a functional interface for managing the backlog.
 
 Closed user stories:
+
 - [Issue #4 — Game List Management](https://github.com/Zespy2/BacklogTrackerCapstoneProject/issues/4)
 - [Issue #13 — Main Page Development](https://github.com/Zespy2/BacklogTrackerCapstoneProject/issues/13)
 
@@ -529,6 +539,7 @@ Closed user stories:
 This epic focuses on game recommendations and expanding the application's functionality.
 
 Closed user stories:
+
 - [Issue #1 — Game Recommendations](https://github.com/Zespy2/BacklogTrackerCapstoneProject/issues/1)
 - [Issue #5 — Social and Community Features](https://github.com/Zespy2/BacklogTrackerCapstoneProject/issues/5)
 - [Issue #6 — Tags, Notes, and Custom Organization](https://github.com/Zespy2/BacklogTrackerCapstoneProject/issues/6)
@@ -604,7 +615,7 @@ The Sprint 3 demonstration will show:
 - The fallback behavior when the AI is unavailable.
 - An evaluation-suite execution and its results.
 
-**Unlisted YouTube Video (3 minutes maximum):** https://youtu.be/9ckHTHHVbzM 
+**Unlisted YouTube Video (3 minutes maximum):** https://youtu.be/9ckHTHHVbzM
 
 ## AI-Use Statement
 
@@ -624,7 +635,6 @@ One remaining limitation is that the Deploy stage currently prints a deployment 
 
 AI-generated suggestions and code require human review. The team remains responsible for understanding the implementation, validating functionality, testing changes, and ensuring that the final application meets the project requirements.
 
-
 **Accepted Outputs:**
 
 I accepted the Figma Make prototype as a starting point because it demonstrates the application's core functionality, including navigating between screens, adding games, and updating backlog statuses. I also used ChatGPT's assistance to organize the README into the required sections.
@@ -639,9 +649,9 @@ The AI-assisted documentation initially described some planned backend functiona
 
 Figma Make also does not replace the planned final implementation, which will require further development and testing.
 **Tools used:**
+
 - **Figma Make:** Assisted with generating the interactive application prototype and its UI.
 - **ChatGPT:** Assisted with organizing and drafting the README sections, including the architecture explanation, prototype descriptions, and test plan making things more simplified .
-
 
 ## UI/UX Video Demonstration
 
