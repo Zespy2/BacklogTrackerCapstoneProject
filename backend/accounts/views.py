@@ -14,15 +14,14 @@ import logging
 import urllib.error
 import urllib.parse
 import urllib.request
+import resend
 
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.contrib.auth.password_validation import validate_password
-from django.conf import settings
 from django.core.cache import cache
 from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError
-from django.core.mail import send_mail
 from django.core.validators import validate_email
 from django.http import JsonResponse
 from django.utils.encoding import force_bytes
@@ -32,6 +31,8 @@ from django.db.models import Sum
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from .models import JournalEntry, MediaItem, Review
+
+resend.api_key = settings.RESEND_API_KEY
 
 User = get_user_model()
 logger = logging.getLogger(__name__)
@@ -323,19 +324,20 @@ def forgot_password(request):
             # breaks the link. Print a clean copy so it can be clicked while testing.
             print(f"\nPassword reset link for {user.email}:\n{link}\n", flush=True)
         try:
-            send_mail(
-                subject="Reset your Inventory password",
-                message=(
-                    f"Hi {user.username},\n\n"
-                    f"Someone asked to reset the password for your Inventory account. "
-                    f"To choose a new password, open this link:\n\n{link}\n\n"
-                    f"The link works once and expires in "
-                    f"{settings.PASSWORD_RESET_TIMEOUT // 60} minutes. "
-                    f"If you didn't ask for this, you can ignore this email."
-                ),
-                from_email=None,  # uses settings.DEFAULT_FROM_EMAIL
-                recipient_list=[user.email],
+            reset_password_text = (
+                f"Hi {user.username},\n\n"
+                "Someone asked to reset the password for your Inventory account. "
+                f"To choose a new password, open this link:\n\n{link}\n\n"
+                "The link works once and expires in "
+                f"{settings.PASSWORD_RESET_TIMEOUT // 60} minutes. "
+                "If you didn't ask for this, you can ignore this email."
             )
+            resend.Emails.send({
+                "from": settings.DEFAULT_FROM_EMAIL,
+                "to": [user.email],
+                "subject": "Reset your Inventory password",
+                "text": reset_password_text,
+            })
         except Exception:
             # Log it for us, but don't show a different reply to the user.
             logger.exception("Could not send password reset email")

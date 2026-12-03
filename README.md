@@ -217,6 +217,7 @@ cd backend
 # Set these in the shell before starting Django (do not commit credentials).
 export IGDB_CLIENT_ID="your-twitch-client-id"
 export IGDB_CLIENT_SECRET="your-twitch-client-secret"
+export RESEND_API_KEY="your-resend-api-key"
 python manage.py migrate
 python manage.py runserver
 ```
@@ -224,6 +225,8 @@ python manage.py runserver
 The Django backend runs locally at `http://127.0.0.1:8000`.
 
 Create a Twitch application to obtain the IGDB API credentials. The frontend calls Django at `/api/games/search/`; Django uses these environment variables to request an access token and query IGDB. If either variable is missing, the search page displays a configuration message. Keep the credentials on the server and out of frontend code.
+
+The forgot-password endpoint uses Resend to send reset links. Configure `RESEND_API_KEY` in the backend environment to enable email delivery; the key must stay server-side and must not be committed.
 
 ### Frontend Setup
 
