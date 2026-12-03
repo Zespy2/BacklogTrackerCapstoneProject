@@ -6,12 +6,15 @@ Automated checks for the accounts API. Run them with:
 Each test uses a fresh, temporary database, so your real accounts are never touched.
 """
 import json
+import urllib.parse
 from io import BytesIO
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.tokens import default_token_generator
 from django.core.cache import cache
 from django.test import Client, TestCase, override_settings
+from django.utils.http import urlsafe_base64_decode
 
 User = get_user_model()
 
@@ -77,6 +80,91 @@ class AccountApiTests(TestCase):
             "/api/login/", json.dumps({"email": "a@b.com", "password": "x"}), content_type="application/json"
         )
         self.assertEqual(response.status_code, 403)
+
+
+class ForgotPasswordEmailTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="sam",
+            email="sam@example.com",
+            password="Backlog-Hero-42",
+        )
+
+    @override_settings(DEBUG=False, FRONTEND_URL="https://inventory.example")
+    @patch("accounts.views.resend.Emails.send")
+    def test_existing_user_receives_resend_password_reset_email(self, send_email):
+        response = self.client.post(
+            "/api/forgot-password/",
+            json.dumps({"email": "SAM@example.com"}),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {"message": "If an account uses that email, we've sent a link to reset your password."},
+        )
+        send_email.assert_called_once()
+        email = send_email.call_args.args[0]
+        self.assertEqual(email["from"], "Inventory <no-reply@inventory.local>")
+        self.assertEqual(email["to"], ["sam@example.com"])
+        self.assertEqual(email["subject"], "Reset your Inventory password")
+        self.assertIn("Hi sam,", email["text"])
+        self.assertIn("The link works once and expires in 60 minutes.", email["text"])
+
+        reset_link = email["text"].split("open this link:\n\n", 1)[1].split("\n\n", 1)[0]
+        parsed_link = urllib.parse.urlparse(reset_link)
+        query = urllib.parse.parse_qs(parsed_link.query)
+        self.assertEqual(parsed_link.scheme, "https")
+        self.assertEqual(parsed_link.netloc, "inventory.example")
+        self.assertEqual(parsed_link.path, "/reset-password")
+        self.assertEqual(
+            urlsafe_base64_decode(query["uid"][0]).decode(),
+            str(self.user.pk),
+        )
+        self.assertTrue(default_token_generator.check_token(self.user, query["token"][0]))
+
+    @patch("accounts.views.resend.Emails.send")
+    def test_unknown_email_gets_same_response_without_sending_email(self, send_email):
+        response = self.client.post(
+            "/api/forgot-password/",
+            json.dumps({"email": "unknown@example.com"}),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {"message": "If an account uses that email, we've sent a link to reset your password."},
+        )
+        send_email.assert_not_called()
+
+    @patch("accounts.views.resend.Emails.send")
+    def test_missing_email_is_rejected_without_sending_email(self, send_email):
+        response = self.client.post(
+            "/api/forgot-password/",
+            json.dumps({"email": "  "}),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {"error": "Please enter your email address."})
+        send_email.assert_not_called()
+
+    @patch("accounts.views.resend.Emails.send", side_effect=RuntimeError("Resend unavailable"))
+    def test_email_failure_keeps_generic_response(self, send_email):
+        response = self.client.post(
+            "/api/forgot-password/",
+            json.dumps({"email": self.user.email}),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {"message": "If an account uses that email, we've sent a link to reset your password."},
+        )
+        send_email.assert_called_once()
 
 
 class GameSearchApiTests(TestCase):

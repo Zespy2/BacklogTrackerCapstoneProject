@@ -20,6 +20,7 @@ ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
 # IGDB credentials are server-side only; never expose them to the frontend.
 IGDB_CLIENT_ID = os.environ.get("IGDB_CLIENT_ID", "")
 IGDB_CLIENT_SECRET = os.environ.get("IGDB_CLIENT_SECRET", "")
+RESEND_API_KEY = os.environ.get("RESEND_EMAIL_API", "")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
