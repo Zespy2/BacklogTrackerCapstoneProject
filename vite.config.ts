@@ -37,6 +37,8 @@ react(),
       // Send every request starting with /api to the Django backend.
       // Start Django first with: python manage.py runserver (inside backend/)
       proxy: {
+                // Uploaded screenshots/videos are served by Django in development
+        '/media': 'http://127.0.0.1:8000',
         '/api': 'http://127.0.0.1:8000',
       },
       watch: {
