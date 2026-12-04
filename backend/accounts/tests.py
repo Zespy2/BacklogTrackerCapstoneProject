@@ -16,6 +16,8 @@ from django.core.cache import cache
 from django.test import Client, TestCase, override_settings
 from django.utils.http import urlsafe_base64_decode
 
+from django.conf import settings
+
 User = get_user_model()
 
 
@@ -106,7 +108,7 @@ class ForgotPasswordEmailTests(TestCase):
         )
         send_email.assert_called_once()
         email = send_email.call_args.args[0]
-        self.assertEqual(email["from"], "Inventory <no-reply@inventory.local>")
+        self.assertEqual(email["from"], settings.DEFAULT_FROM_EMAIL )
         self.assertEqual(email["to"], ["sam@example.com"])
         self.assertEqual(email["subject"], "Reset your Inventory password")
         self.assertIn("Hi sam,", email["text"])

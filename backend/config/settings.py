@@ -102,7 +102,7 @@ AUTH_PASSWORD_VALIDATORS = [
 FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:8443")
 # Reset links stop working after this many seconds (1 hour).
 PASSWORD_RESET_TIMEOUT = 60 * 60
-DEFAULT_FROM_EMAIL = "Inventory <no-reply@inventory.local>"
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL","Inventory <onboarding@resend.dev>")
 # No email service yet: in development, print emails (including the reset
 # link) in the terminal running `python manage.py runserver`.
 if DEBUG:
