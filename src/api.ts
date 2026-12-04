@@ -2,7 +2,7 @@
 // In development, Vite forwards every request that starts with /api to
 // Django at http://127.0.0.1:8000 (see the "proxy" setting in vite.config.ts).
 import { gameStatuses, type Game, type JournalEntry, type MediaItem, type Review } from "./gameTypes";
-export type User = { id: number; username: string; email: string };
+export type User = { id: string; username: string; email: string };
 
 function isGame(value: unknown): value is Game {
   if (typeof value !== "object" || value === null) return false;
