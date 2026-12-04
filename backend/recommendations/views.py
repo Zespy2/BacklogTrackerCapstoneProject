@@ -25,6 +25,7 @@ def game_recommendation(request):
 
     games = data.get("games", [])
     favorite_genres = data.get("favorite_genres", [])
+    previous_recommendations = data.get("previous_recommendations", [])
 
     if not isinstance(games, list):
         return JsonResponse(
@@ -32,9 +33,19 @@ def game_recommendation(request):
             status=400,
         )
 
-    if not isinstance(favorite_genres, list):
+    if not isinstance(favorite_genres, list) or not all(
+        isinstance(genre, str) for genre in favorite_genres
+    ):
         return JsonResponse(
-            {"error": "Favorite genres must be a list."},
+            {"error": "Favorite genres must be a list of strings."},
+            status=400,
+        )
+
+    if not isinstance(previous_recommendations, list) or not all(
+        isinstance(title, str) for title in previous_recommendations
+    ):
+        return JsonResponse(
+            {"error": "Previous recommendations must be a list of strings."},
             status=400,
         )
 
@@ -44,6 +55,16 @@ def game_recommendation(request):
             status=400,
         )
 
-    result = recommend_game(games, favorite_genres)
+    if len(previous_recommendations) > 100:
+        return JsonResponse(
+            {"error": "Maximum of 100 previous recommendations allowed."},
+            status=400,
+        )
+
+    result = recommend_game(
+        games,
+        favorite_genres,
+        previous_recommendations,
+    )
 
     return JsonResponse(result)

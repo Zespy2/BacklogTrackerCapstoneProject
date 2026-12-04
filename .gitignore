@@ -4,3 +4,8 @@ db.sqlite3
 node_modules/
 dist/
 backend/media/
+
+# Environment variables and API keys
+.env
+.env.*
+!.env.example

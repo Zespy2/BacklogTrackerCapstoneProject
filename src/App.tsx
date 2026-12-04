@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { confirmPasswordReset, createJournal, deleteAccount, deleteJournal, deleteMedia, deleteReview, getCurrentUser, listJournal, listMedia, listReviews, requestPasswordReset, saveReview, signIn, signOut, signUp, uploadMedia, type User } from "./api";
+import { getAIRecommendation, type AIRecommendation } from "./api";
+
 
 import GameSearch from "./GameSearch";
 import { gameStatuses, type Game, type GameStatus, type JournalEntry, type MediaItem, type Review } from "./gameTypes";
@@ -533,6 +535,20 @@ export default function App() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [toast, setToast] = useState("");
   const [currentView, setCurrentView] = useState("Recommendations");
+
+const [aiRecommendation, setAIRecommendation] = useState<AIRecommendation | null>(null);
+const [aiLoading, setAILoading] = useState(false);
+const [aiError, setAIError] = useState("");
+const [previousRecommendations, setPreviousRecommendations] = useState<string[]>([]);
+// Load the appropriate demo library for the signed-in account
+useEffect(() => {
+  setAIRecommendation(null);
+  setPreviousRecommendations([]);
+  setAIError("");
+  setActiveList("All games");
+  setQuery("");
+}, [user]);
+
   const [draggedGameId, setDraggedGameId] = useState<number | null>(null);
   const visibleGames = useMemo(() => games.filter(g => (activeList === "All games" || g.status === activeList) && g.title.toLowerCase().includes(query.toLowerCase())), [games, activeList, query]);
   const featuredGame = games.find(game => game.status === "Playing") ?? games[0];
@@ -553,6 +569,28 @@ export default function App() {
     if (draggedGameId === null) return;
     moveGame(draggedGameId, status);
     setDraggedGameId(null);
+  };
+
+    const handleAIRecommendation = async () => {
+    setAILoading(true);
+    setAIError("");
+    setAIRecommendation(null);
+    try {
+      const backlogGames = games.map(game => ({ title: game.title, genre: game.genre, status: game.status }));
+      if (backlogGames.length === 0) {
+        setAIError("Add a game to your backlog first.");
+        return;
+      }
+      const result = await getAIRecommendation(backlogGames, [], previousRecommendations);
+      if (result.source === "gemini" && result.game) {
+        setPreviousRecommendations(prev => prev.includes(result.game!) ? prev : [...prev, result.game!]);
+      }
+      setAIRecommendation(result);
+    } catch (error) {
+      setAIError(error instanceof Error ? error.message : "Unable to generate a recommendation.");
+    } finally {
+      setAILoading(false);
+    }
   };
 
   // When the page first loads, ask Django whether this browser is already signed in
@@ -660,7 +698,48 @@ export default function App() {
           <section className="lower-grid">
             <div className="recommend">
               <div className="section-title"><div><p className="eyebrow">MADE FOR YOU</p><h2>Your next obsession</h2></div><button>See all →</button></div>
-              <div className="recommend-card"><div><span className="match">IGDB GAME CATALOG</span><h3>Find your next game</h3><p>Browse real games and add the ones you want to play.</p><div><button className="primary small" onClick={() => setCurrentView("Add games")}><Icon name="search" /> Browse IGDB</button></div></div></div>
+              <div className="recommend-card">
+  <img
+    src={
+      games.find(g => g.title === aiRecommendation?.game)?.image
+      ?? images.tower
+    }
+    alt="Recommended game artwork"
+  />
+
+  <div>
+    <span className="match">
+      {aiRecommendation
+        ? aiRecommendation.source === "gemini"
+          ? "GEMINI AI RECOMMENDATION"
+          : "FALLBACK RECOMMENDATION"
+        : "AI GAME RECOMMENDATIONS"}
+    </span>
+
+    <h3>
+      {aiRecommendation?.game ?? "Discover your next game"}
+    </h3>
+
+    <p>
+      {aiRecommendation?.reason
+        ?? "Let Gemini help you choose what to play next from your backlog."}
+    </p>
+
+    <div>
+      <button
+        className="primary small"
+        onClick={handleAIRecommendation}
+        disabled={aiLoading}
+      >
+        {aiLoading ? "Thinking..." : "Recommend with Gemini AI"}
+      </button>
+    </div>
+
+    {aiError && (
+      <p role="alert">{aiError}</p>
+    )}
+  </div>
+</div>
             </div>
             <div className="activity">
               <div className="section-title"><div><p className="eyebrow">JOURNAL</p><h2>Recent activity</h2></div><button onClick={() => setCurrentView("Journal")}>Open journal →</button></div>

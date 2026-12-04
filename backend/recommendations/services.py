@@ -14,7 +14,7 @@ PROMPT_PATH = (
 
 
 def fallback_recommendation(games):
-    """Return a safe recommendation without calling Gemini."""
+    """Return a safe fallback without calling Gemini."""
     if not games:
         return {
             "game": None,
@@ -22,21 +22,19 @@ def fallback_recommendation(games):
             "source": "fallback",
         }
 
-    game = games[0]
-
     return {
-        "game": game["title"],
-        "reason": "AI is unavailable. Try this game from your backlog.",
+        "game": None,
+        "reason": (
+            "AI is unavailable right now. Please try again later "
+            "for a new game recommendation."
+        ),
         "source": "fallback",
     }
 
 
-def recommend_game(games, favorite_genres=None):
-    """Recommend one backlog game using Gemini, with a safe fallback."""
-    if not games:
-        return fallback_recommendation(games)
+def recommend_game(games, favorite_genres=None, previous_recommendations=None):
+    """Recommend a new game outside the user's library using Gemini."""
 
-    # Only use games with valid, nonempty titles.
     valid_games = [
         game
         for game in games
@@ -49,6 +47,7 @@ def recommend_game(games, favorite_genres=None):
         return fallback_recommendation([])
 
     api_key = os.environ.get("GEMINI_API_KEY")
+
     if not api_key:
         return fallback_recommendation(valid_games)
 
@@ -58,14 +57,21 @@ def recommend_game(games, favorite_genres=None):
         payload = {
             "games": valid_games,
             "favorite_genres": favorite_genres or [],
+            "previous_recommendations": previous_recommendations or [],
         }
 
         client = genai.Client(api_key=api_key)
 
         response = client.models.generate_content(
-            model=os.environ.get("GEMINI_MODEL", "gemini-2.5-flash"),
-            contents=prompt + "\n\nUser backlog data:\n"
-            + json.dumps(payload),
+            model=os.environ.get(
+                "GEMINI_MODEL",
+                "gemini-3.1-flash-lite"
+            ),
+            contents=(
+                prompt
+                + "\n\nUser backlog data:\n"
+                + json.dumps(payload)
+            ),
         )
 
         result = json.loads(response.text)
@@ -82,22 +88,47 @@ def recommend_game(games, favorite_genres=None):
         if not isinstance(reason, str) or not reason.strip():
             raise ValueError("Invalid explanation")
 
-        allowed_titles = {
-            game["title"].strip().casefold(): game["title"]
+        recommended_title = game_title.strip()
+
+        if not recommended_title:
+            raise ValueError("AI returned an empty game title")
+
+        # Games already in the user's library
+        backlog_titles = {
+            game["title"].strip().casefold()
             for game in valid_games
         }
 
-        matched_title = allowed_titles.get(game_title.strip().casefold())
+        # Games Gemini previously recommended
+        previous_titles = {
+            title.strip().casefold()
+            for title in (previous_recommendations or [])
+            if isinstance(title, str)
+        }
 
-        if not matched_title:
-            raise ValueError("AI recommended a game outside the backlog")
+        # Reject games already in the library
+        if recommended_title.casefold() in backlog_titles:
+            raise ValueError(
+                "AI recommended a game already in the backlog"
+            )
+
+        # Reject previously recommended games
+        if recommended_title.casefold() in previous_titles:
+            raise ValueError(
+                "AI recommended a previously suggested game"
+            )
 
         return {
-            "game": matched_title,
+            "game": recommended_title,
             "reason": reason.strip(),
             "source": "gemini",
         }
 
-    except (Exception):
-        # Includes API errors, timeouts, and malformed AI output.
+    ##except Exception:
+        # Handle API errors, timeouts, and invalid AI responses.
+        return fallback_recommendation(valid_games)
+
+    except Exception as error:
+        print("Gemini error type:", type(error).__name__)
+        print("Gemini error:", str(error))
         return fallback_recommendation(valid_games)

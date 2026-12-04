@@ -112,6 +112,26 @@ export async function deleteAccount(password: string): Promise<void> {
   await post("/api/delete-account/", { password });
 }
 
+// Gemini AI game recommendation
+export type AIRecommendation = {
+  game: string | null;
+  reason: string;
+  source: string;
+};
+
+
+export async function getAIRecommendation(
+  games: { title: string; genre?: string; status?: string }[],
+  favoriteGenres: string[] = [],
+  previousRecommendations: string[] = []
+): Promise<AIRecommendation> {
+  console.log("Recommendation history being sent:", previousRecommendations);
+  return post<AIRecommendation>("/api/recommendations/", {
+    games,
+    favorite_genres: favoriteGenres,
+    previous_recommendations: previousRecommendations,
+  });
+}
 /** Ask Django to email a password reset link. Returns the message to show. */
 export async function requestPasswordReset(email: string): Promise<string> {
   const data = await post("/api/forgot-password/", { email });
