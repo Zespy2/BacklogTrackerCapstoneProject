@@ -6,12 +6,15 @@ Automated checks for the accounts API. Run them with:
 Each test uses a fresh, temporary database, so your real accounts are never touched.
 """
 import json
+import urllib.parse
 from io import BytesIO
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.tokens import default_token_generator
 from django.core.cache import cache
 from django.test import Client, TestCase, override_settings
+from django.utils.http import urlsafe_base64_decode
 
 User = get_user_model()
 
@@ -77,6 +80,91 @@ class AccountApiTests(TestCase):
             "/api/login/", json.dumps({"email": "a@b.com", "password": "x"}), content_type="application/json"
         )
         self.assertEqual(response.status_code, 403)
+
+
+class ForgotPasswordEmailTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="sam",
+            email="sam@example.com",
+            password="Backlog-Hero-42",
+        )
+
+    @override_settings(DEBUG=False, FRONTEND_URL="https://inventory.example")
+    @patch("accounts.views.resend.Emails.send")
+    def test_existing_user_receives_resend_password_reset_email(self, send_email):
+        response = self.client.post(
+            "/api/forgot-password/",
+            json.dumps({"email": "SAM@example.com"}),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {"message": "If an account uses that email, we've sent a link to reset your password."},
+        )
+        send_email.assert_called_once()
+        email = send_email.call_args.args[0]
+        self.assertEqual(email["from"], "Inventory <no-reply@inventory.local>")
+        self.assertEqual(email["to"], ["sam@example.com"])
+        self.assertEqual(email["subject"], "Reset your Inventory password")
+        self.assertIn("Hi sam,", email["text"])
+        self.assertIn("The link works once and expires in 60 minutes.", email["text"])
+
+        reset_link = email["text"].split("open this link:\n\n", 1)[1].split("\n\n", 1)[0]
+        parsed_link = urllib.parse.urlparse(reset_link)
+        query = urllib.parse.parse_qs(parsed_link.query)
+        self.assertEqual(parsed_link.scheme, "https")
+        self.assertEqual(parsed_link.netloc, "inventory.example")
+        self.assertEqual(parsed_link.path, "/reset-password")
+        self.assertEqual(
+            urlsafe_base64_decode(query["uid"][0]).decode(),
+            str(self.user.pk),
+        )
+        self.assertTrue(default_token_generator.check_token(self.user, query["token"][0]))
+
+    @patch("accounts.views.resend.Emails.send")
+    def test_unknown_email_gets_same_response_without_sending_email(self, send_email):
+        response = self.client.post(
+            "/api/forgot-password/",
+            json.dumps({"email": "unknown@example.com"}),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {"message": "If an account uses that email, we've sent a link to reset your password."},
+        )
+        send_email.assert_not_called()
+
+    @patch("accounts.views.resend.Emails.send")
+    def test_missing_email_is_rejected_without_sending_email(self, send_email):
+        response = self.client.post(
+            "/api/forgot-password/",
+            json.dumps({"email": "  "}),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {"error": "Please enter your email address."})
+        send_email.assert_not_called()
+
+    @patch("accounts.views.resend.Emails.send", side_effect=RuntimeError("Resend unavailable"))
+    def test_email_failure_keeps_generic_response(self, send_email):
+        response = self.client.post(
+            "/api/forgot-password/",
+            json.dumps({"email": self.user.email}),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {"message": "If an account uses that email, we've sent a link to reset your password."},
+        )
+        send_email.assert_called_once()
 
 
 class GameSearchApiTests(TestCase):
@@ -230,7 +318,12 @@ class MediaApiTests(ContentTestCase):
         super().setUp()
         media_root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, media_root, ignore_errors=True)
-        temp_media = override_settings(MEDIA_ROOT=media_root)
+        # Always use a temporary local folder in tests, even if CLOUDINARY_URL is set,
+        # so running the tests never uploads anything to Cloudinary.
+        temp_media = override_settings(MEDIA_ROOT=media_root, STORAGES={
+            "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+            "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+        })
         temp_media.enable()
         self.addCleanup(temp_media.disable)
 
@@ -359,3 +452,35 @@ class ReviewApiTests(ContentTestCase):
         self.assertEqual(self.post_json(f"/api/reviews/{review_id}/delete/", client=self.bob_client).status_code, 404)
         self.assertEqual(self.post_json(f"/api/reviews/{review_id}/delete/").status_code, 200)
         self.assertEqual(Review.objects.count(), 0)
+
+        
+
+class CloudinaryStorageTests(TestCase):
+    """Checks what gets sent to Cloudinary, using fakes so nothing is really uploaded."""
+
+    def setUp(self):
+        from .models import CloudinaryMediaStorage
+
+        self.storage = CloudinaryMediaStorage()
+
+    @patch("cloudinary.uploader.upload")
+    def test_videos_upload_as_video(self, upload):
+        from django.core.files.base import ContentFile
+
+        name = self.storage.save("users/1/games/1942/abc123.mp4", ContentFile(MP4_BYTES))
+        self.assertEqual(name, "users/1/games/1942/abc123.mp4")
+        upload.assert_called_once()
+        self.assertEqual(upload.call_args.kwargs["public_id"], "users/1/games/1942/abc123")
+        self.assertEqual(upload.call_args.kwargs["resource_type"], "video")
+
+    @patch("cloudinary.uploader.upload")
+    def test_screenshots_upload_as_image(self, upload):
+        from django.core.files.base import ContentFile
+
+        self.storage.save("users/1/games/1942/def456.png", ContentFile(PNG_BYTES))
+        self.assertEqual(upload.call_args.kwargs["resource_type"], "image")
+
+    @patch("cloudinary.uploader.destroy")
+    def test_delete_removes_from_cloudinary(self, destroy):
+        self.storage.delete("users/1/games/1942/abc123.mp4")
+        destroy.assert_called_once_with("users/1/games/1942/abc123", resource_type="video", invalidate=True)

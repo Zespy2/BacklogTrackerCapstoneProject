@@ -3,6 +3,7 @@ from pathlib import PurePosixPath
 
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser
+from django.core.files.storage import Storage
 from django.db import models, transaction
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
@@ -60,6 +61,62 @@ def media_upload_path(instance, filename):
     extension = PurePosixPath(filename).suffix.lower()
     return f"users/{instance.user_id}/games/{instance.igdb_id}/{uuid.uuid4().hex}{extension}"
 
+VIDEO_EXTENSIONS = {".mp4", ".m4v", ".mov", ".webm"}
+
+
+class CloudinaryMediaStorage(Storage):
+    """Saves uploaded screenshots and videos to Cloudinary instead of backend/media/.
+
+    settings.py switches this on only when the CLOUDINARY_URL environment
+    variable is set, so local development and the CI tests keep using the
+    local folder.
+
+    The database keeps the same kind of name as local storage, for example
+    users/3/games/1942/ab12cd.mp4. The Cloudinary public ID is that name
+    without the extension, and the extension says whether it's a video.
+    """
+
+    @staticmethod
+    def cloudinary_parts(name):
+        path = PurePosixPath(name)
+        resource_type = "video" if path.suffix.lower() in VIDEO_EXTENSIONS else "image"
+        return str(path.with_suffix("")), resource_type, path.suffix.lstrip(".").lower()
+
+    def _save(self, name, content):
+        import cloudinary.uploader
+
+        public_id, resource_type, _ = self.cloudinary_parts(name)
+        content.seek(0)
+        # Large uploads are kept in a temporary file by Django; small ones in memory.
+        source = content.temporary_file_path() if hasattr(content, "temporary_file_path") else content.file
+        cloudinary.uploader.upload(source, public_id=public_id, resource_type=resource_type, overwrite=False)
+        return name
+
+    def get_available_name(self, name, max_length=None):
+        return name  # media_upload_path already adds a random part, so names never clash
+
+    def exists(self, name):
+        import cloudinary.api
+        import cloudinary.exceptions
+
+        public_id, resource_type, _ = self.cloudinary_parts(name)
+        try:
+            cloudinary.api.resource(public_id, resource_type=resource_type)
+        except cloudinary.exceptions.NotFound:
+            return False
+        return True
+
+    def url(self, name):
+        from cloudinary.utils import cloudinary_url
+
+        public_id, resource_type, extension = self.cloudinary_parts(name)
+        return cloudinary_url(public_id, resource_type=resource_type, format=extension, secure=True)[0]
+
+    def delete(self, name):
+        import cloudinary.uploader
+
+        public_id, resource_type, _ = self.cloudinary_parts(name)
+        cloudinary.uploader.destroy(public_id, resource_type=resource_type, invalidate=True)
 
 class MediaItem(models.Model):
     """A screenshot or video clip a player uploaded for a game.

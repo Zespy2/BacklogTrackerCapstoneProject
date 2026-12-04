@@ -21,6 +21,7 @@ ALLOWED_HOSTS = ["localhost", "127.0.0.1", ".vercel.app", ".app.github.dev"]
 # IGDB credentials are server-side only; never expose them to the frontend.
 IGDB_CLIENT_ID = os.environ.get("IGDB_CLIENT_ID", "")
 IGDB_CLIENT_SECRET = os.environ.get("IGDB_CLIENT_SECRET", "")
+RESEND_API_KEY = os.environ.get("RESEND_EMAIL_API", "")
 
 INSTALLED_APPS = [
     "config.apps.MongoAdminConfig",
@@ -131,17 +132,19 @@ STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 # Uploaded screenshots and videos (journal/media features)
-# In development they're saved to backend/media/ and Django serves them.
-# For cloud hosting, `pip install django-storages[s3]` and change "default"
-# below to "storages.backends.s3.S3Storage" with an "OPTIONS" dict
-# (bucket_name, region_name, querystring_auth=True for private signed URLs).
-# Nothing else in the code has to change.
+# Without CLOUDINARY_URL set, they're saved to backend/media/ and Django serves
+# them in development. With it set (cloudinary://<api_key>:<api_secret>@<cloud_name>,
+# copied from the API Keys page in the Cloudinary console), they go to Cloudinary.
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
     "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
 }
+if os.environ.get("CLOUDINARY_URL"):
+    STORAGES["default"] = {"BACKEND": "accounts.models.CloudinaryMediaStorage"}
+
+# These match Cloudinary's free plan limits (10 MB images, 100 MB videos).
 CONTENT_MAX_IMAGE_BYTES = 10 * 1024 * 1024    # 10 MB per screenshot
 CONTENT_MAX_VIDEO_BYTES = 100 * 1024 * 1024   # 100 MB per video
 CONTENT_USER_QUOTA_BYTES = 1024 * 1024 * 1024  # 1 GB total per account
