@@ -39,9 +39,28 @@ jobs:
     name: Test
     needs: dependencies
     runs-on: ubuntu-latest
+
+
+    services:
+      mongodb:
+        image: mongo:8
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --eval 'db.adminCommand({ping: 1})'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+
+
     env:
       # Empyty key means code does not call Gemini, even if a test forgets to mock it. This is a security measure to prevent accidental calls to Gemini during testing.
       GEMINI_API_KEY: ""
+
+      MONGODB_URI: "mongodb://localhost:27017"
+      MONGODB_NAME: "backlog_tracker_ci"
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v7

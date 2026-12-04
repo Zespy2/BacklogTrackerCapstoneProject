@@ -39,7 +39,7 @@ logger = logging.getLogger(__name__)
 
 def user_data(user):
     """The account details we send to the React site (never the password)."""
-    return {"id": user.id, "username": user.username, "email": user.email}
+    return {"id": str(user.id), "username": user.username, "email": user.email}
 
 
 def read_json(request):
@@ -353,7 +353,7 @@ def reset_password(request):
 
     try:
         user = User.objects.get(pk=urlsafe_base64_decode(uid).decode())
-    except (TypeError, ValueError, OverflowError, User.DoesNotExist):
+    except (TypeError, ValueError, OverflowError, ValidationError, User.DoesNotExist):
         return error(RESET_LINK_INVALID)
 
     if not default_token_generator.check_token(user, token):
