@@ -30,7 +30,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.db.models import Sum
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from .models import JournalEntry, MediaItem, Review
+from .models import JournalEntry, LibraryGame, MediaItem, Review
 
 resend.api_key = settings.RESEND_API_KEY
 
@@ -633,4 +633,79 @@ def review_delete(request, review_id):
     if review is None:
         return error("That review doesn't exist.", status=404)
     review.delete()
+    return JsonResponse({"ok": True})
+
+# ---------------------------------------------------------------------------
+# Game library
+#   GET  /api/library/                    list your games
+#   POST /api/library/                    JSON Game object (adds it, or updates it if already there)
+#   POST /api/library/<igdb id>/delete/
+# ---------------------------------------------------------------------------
+
+GAME_STATUSES = {"Playing", "Backlog", "Completed", "On hold"}
+
+
+def library_game_data(game):
+    data = {
+        "id": game.igdb_id,
+        "title": game.title,
+        "genre": game.genre,
+        "platform": game.platform,
+        "progress": game.progress,
+        "hours": game.hours,
+        "status": game.status,
+        "image": game.image,
+        "color": game.color,
+    }
+    if game.score is not None:
+        data["score"] = game.score
+    return data
+
+
+@require_http_methods(["GET", "POST"])
+def library(request):
+    if not request.user.is_authenticated:
+        return error("Please sign in first.", status=401)
+
+    if request.method == "GET":
+        games = LibraryGame.objects.filter(user=request.user)
+        return JsonResponse({"games": [library_game_data(g) for g in games]})
+
+    data = read_json(request)
+    game, problem = read_game({"igdb_id": data.get("id"), "game_title": data.get("title"), "game_image": data.get("image")})
+    if problem:
+        return error(problem)
+    status = data.get("status", "Backlog")
+    if status not in GAME_STATUSES:
+        return error("Unknown game status.")
+    try:
+        progress = max(0, min(100, int(data.get("progress", 0))))
+        hours = max(0.0, float(data.get("hours", 0)))
+    except (TypeError, ValueError):
+        return error("Progress and hours must be numbers.")
+    score = data.get("score")
+
+    entry, created = LibraryGame.objects.update_or_create(
+        user=request.user,
+        igdb_id=game["igdb_id"],
+        defaults={
+            "title": game["game_title"],
+            "image": game["game_image"],
+            "genre": str(data.get("genre", ""))[:100],
+            "platform": str(data.get("platform", ""))[:100],
+            "color": str(data.get("color", "#6f4be5"))[:20],
+            "score": float(score) if isinstance(score, (int, float)) else None,
+            "status": status,
+            "progress": progress,
+            "hours": hours,
+        },
+    )
+    return JsonResponse({"game": library_game_data(entry)}, status=201 if created else 200)
+
+
+@require_POST
+def library_delete(request, igdb_id):
+    if not request.user.is_authenticated:
+        return error("Please sign in first.", status=401)
+    LibraryGame.objects.filter(user=request.user, igdb_id=igdb_id).delete()
     return JsonResponse({"ok": True})

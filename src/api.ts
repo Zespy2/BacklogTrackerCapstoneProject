@@ -237,3 +237,17 @@ export async function saveReview(game: Game, positive: boolean, containsSpoilers
 export async function deleteReview(id: string): Promise<void> {
   await post(`/api/reviews/${encodeURIComponent(id)}/delete/`);
 }
+// ---- Game library ------------------------------------------------------
+
+export async function listLibrary(): Promise<Game[]> {
+  return (await getJson<{ games: Game[] }>("/api/library/")).games;
+}
+
+// Adds the game, or updates it (status, progress...) if it's already in the library.
+export async function saveLibraryGame(game: Game): Promise<Game> {
+  return (await post<{ game: Game }>("/api/library/", game)).game;
+}
+
+export async function removeLibraryGame(id: number): Promise<void> {
+  await post(`/api/library/${id}/delete/`);
+}

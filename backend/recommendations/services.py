@@ -72,7 +72,10 @@ def recommend_game(games, favorite_genres=None, previous_recommendations=None):
                 + "\n\nUser backlog data:\n"
                 + json.dumps(payload)
             ),
+            config={"response_mime_type": "application/json"},
         )
+
+        result = json.loads(response.text)        
 
         result = json.loads(response.text)
 
@@ -126,7 +129,7 @@ def recommend_game(games, favorite_genres=None, previous_recommendations=None):
 
     ##except Exception:
         # Handle API errors, timeouts, and invalid AI responses.
-        return fallback_recommendation(valid_games)
+        # return fallback_recommendation(valid_games)
 
     except Exception as error:
         print("Gemini error type:", type(error).__name__)

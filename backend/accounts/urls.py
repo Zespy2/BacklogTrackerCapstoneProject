@@ -19,4 +19,6 @@ urlpatterns = [
     path("media/<str:item_id>/delete/", views.media_delete, name="media_delete"),
     path("reviews/", views.reviews, name="reviews"),
     path("reviews/<str:review_id>/delete/", views.review_delete, name="review_delete"),
+    path("library/", views.library, name="library"),
+    path("library/<int:igdb_id>/delete/", views.library_delete, name="library_delete"),
 ]

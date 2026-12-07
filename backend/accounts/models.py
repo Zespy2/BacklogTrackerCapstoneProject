@@ -78,7 +78,7 @@ class CloudinaryMediaStorage(Storage):
 
     @staticmethod
     def cloudinary_parts(name):
-        path = PurePosixPath(name)
+        path = PurePosixPath(name.replace("\\", "/"))
         resource_type = "video" if path.suffix.lower() in VIDEO_EXTENSIONS else "image"
         return str(path.with_suffix("")), resource_type, path.suffix.lstrip(".").lower()
 
@@ -90,7 +90,7 @@ class CloudinaryMediaStorage(Storage):
         # Large uploads are kept in a temporary file by Django; small ones in memory.
         source = content.temporary_file_path() if hasattr(content, "temporary_file_path") else content.file
         cloudinary.uploader.upload(source, public_id=public_id, resource_type=resource_type, overwrite=False)
-        return name
+        return name.replace("\\", "/")
 
     def get_available_name(self, name, max_length=None):
         return name  # media_upload_path already adds a random part, so names never clash
@@ -184,3 +184,28 @@ class Review(models.Model):
 
     def __str__(self):
         return f"{self.user} - {self.game_title} - {'positive' if self.positive else 'negative'}"
+
+class LibraryGame(models.Model):
+    """One game in a player's library (Backlog / Playing / Completed / On hold)."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="library_games")
+    igdb_id = models.PositiveBigIntegerField()
+    title = models.CharField(max_length=255)
+    genre = models.CharField(max_length=100, blank=True)
+    platform = models.CharField(max_length=100, blank=True)
+    image = models.URLField(max_length=500, blank=True)
+    color = models.CharField(max_length=20, default="#6f4be5")
+    score = models.FloatField(null=True, blank=True)
+    status = models.CharField(max_length=20, default="Backlog")
+    progress = models.PositiveSmallIntegerField(default=0)
+    hours = models.FloatField(default=0)
+    added_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["added_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "igdb_id"], name="one_library_entry_per_game_per_user"),
+        ]
+
+    def __str__(self):
+        return f"{self.user} - {self.title} - {self.status}"
