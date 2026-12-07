@@ -78,7 +78,7 @@ class CloudinaryMediaStorage(Storage):
 
     @staticmethod
     def cloudinary_parts(name):
-        path = PurePosixPath(name)
+        path = PurePosixPath(name.replace("\\", "/"))
         resource_type = "video" if path.suffix.lower() in VIDEO_EXTENSIONS else "image"
         return str(path.with_suffix("")), resource_type, path.suffix.lstrip(".").lower()
 
@@ -90,7 +90,7 @@ class CloudinaryMediaStorage(Storage):
         # Large uploads are kept in a temporary file by Django; small ones in memory.
         source = content.temporary_file_path() if hasattr(content, "temporary_file_path") else content.file
         cloudinary.uploader.upload(source, public_id=public_id, resource_type=resource_type, overwrite=False)
-        return name
+        return name.replace("\\", "/")
 
     def get_available_name(self, name, max_length=None):
         return name  # media_upload_path already adds a random part, so names never clash
