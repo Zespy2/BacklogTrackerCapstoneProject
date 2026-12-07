@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { confirmPasswordReset, createJournal, deleteAccount, deleteJournal, deleteMedia, deleteReview, getCurrentUser, listJournal, listMedia, listReviews, requestPasswordReset, saveReview, signIn, signOut, signUp, uploadMedia, type User } from "./api";
+import { confirmPasswordReset, createJournal, deleteAccount, deleteJournal, deleteMedia, deleteReview, getCurrentUser, listJournal, listMedia, listReviews, requestPasswordReset, saveReview, signIn, signOut, signUp, uploadMedia, type User, listLibrary, saveLibraryGame, removeLibraryGame} from "./api";
 import { getAIRecommendation, type AIRecommendation } from "./api";
 
 
@@ -548,6 +548,13 @@ useEffect(() => {
   setActiveList("All games");
   setQuery("");
 }, [user]);
+// Load the signed-in player's saved library from Django
+useEffect(() => {
+  if (!user) { setGames([]); return; }
+  listLibrary()
+    .then(setGames)
+    .catch(() => notify("Couldn't load your library. Try refreshing."));
+}, [user]);
 
   const [draggedGameId, setDraggedGameId] = useState<number | null>(null);
   const visibleGames = useMemo(() => games.filter(g => (activeList === "All games" || g.status === activeList) && g.title.toLowerCase().includes(query.toLowerCase())), [games, activeList, query]);
@@ -555,16 +562,29 @@ useEffect(() => {
   const totalHours = games.reduce((total, game) => total + game.hours, 0);
   const notify = (message: string) => { setToast(message); window.setTimeout(() => setToast(""), 2200); };
   const addGame = (game: Game, status: GameStatus = "Backlog") => {
-    setGames(previousGames =>
-      previousGames.some(existingGame => existingGame.id === game.id)
-        ? previousGames
-        : [...previousGames, { ...game, status }],
-    );
-    setShowAdd(false);
-    notify(`${game.title} added to ${status.toLowerCase()}`);
-  };
-  const moveGame = (id: number, status: GameStatus) => { setGames(prev => prev.map(g => g.id === id ? { ...g, status, progress: status === "Completed" ? 100 : g.progress } : g)); notify(`Game moved to ${status}`); };
-  const removeGame = (id: number) => { setGames(prev => prev.filter(g => g.id !== id)); notify("Game removed from your library"); };
+  setShowAdd(false);
+  if (games.some(existingGame => existingGame.id === game.id)) return;
+  const newGame = { ...game, status };
+  setGames(prev => [...prev, newGame]);
+  notify(`${game.title} added to ${status.toLowerCase()}`);
+  saveLibraryGame(newGame).catch(() => {
+    setGames(prev => prev.filter(g => g.id !== game.id));
+    notify("Couldn't save that game. Please try again.");
+  });
+};
+  const moveGame = (id: number, status: GameStatus) => {
+  const current = games.find(g => g.id === id);
+  if (!current) return;
+  const updated = { ...current, status, progress: status === "Completed" ? 100 : current.progress };
+  setGames(prev => prev.map(g => g.id === id ? updated : g));
+  notify(`Game moved to ${status}`);
+  saveLibraryGame(updated).catch(() => notify("Couldn't save that change. Refresh and try again."));
+};
+  const removeGame = (id: number) => {
+  setGames(prev => prev.filter(g => g.id !== id));
+  notify("Game removed from your library");
+  removeLibraryGame(id).catch(() => notify("Couldn't remove that game. Refresh and try again."));
+};
   const handleDropToStatus = (status: GameStatus) => {
     if (draggedGameId === null) return;
     moveGame(draggedGameId, status);
