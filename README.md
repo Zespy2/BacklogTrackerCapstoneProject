@@ -2,6 +2,8 @@
 
 **CSC 325 Capstone Project — Sprint 1: Prototype, Architecture, and Testing**
 
+To access our website use this link here: https://backlog-tracker-capstone-project.vercel.app
+
 ## Project Overview and Product Goal
 
 The Video Game Backlog Tracker is designed to help players organize their game collections across platforms, track what they own and what they have finished, and decide what to play next. The product goal is to give gamers one convenient place to manage their backlog, review progress, and discover games that fit their interests. The design prioritizes easy navigation, minimal repetitive entry, and an experience that works for both dedicated and casual players.
@@ -658,9 +660,3 @@ Figma Make also does not replace the planned final implementation, which will re
 **[Watch the unlisted YouTube walkthrough](https://youtu.be/OmXu7VBf6cM)**
 
 The video (under two minutes) demonstrates the prototype's main screens and the primary player's workflow.
-
-
-
-## Website Link
-
-To access our website use this link here: https://backlog-tracker-capstone-project.vercel.app
