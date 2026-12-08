@@ -4,6 +4,9 @@ import os
 from pathlib import Path
 
 from google import genai
+import time
+
+from google.genai import errors as genai_errors
 
 
 PROMPT_PATH = (
@@ -62,19 +65,27 @@ def recommend_game(games, favorite_genres=None, previous_recommendations=None):
 
         client = genai.Client(api_key=api_key)
 
-        response = client.models.generate_content(
-            model=os.environ.get(
-                "GEMINI_MODEL",
-                "gemini-3.1-flash-lite"
-            ),
-            contents=(
-                prompt
-                + "\n\nUser backlog data:\n"
-                + json.dumps(payload)
-            ),
-            config={"response_mime_type": "application/json"},
-        )
-
+        response = None
+        for attempt in range(3):
+            try:
+                response = client.models.generate_content(
+                    model=os.environ.get(
+                        "GEMINI_MODEL",
+                        "gemini-3.1-flash-lite"
+                    ),
+                    contents=(
+                        prompt
+                        + "\n\nUser backlog data:\n"
+                        + json.dumps(payload)
+                    ),
+                    config={"response_mime_type": "application/json"},
+                )
+                break
+            except genai_errors.ServerError:
+                # Gemini is overloaded (503) or had a hiccup: wait a moment and try again
+                if attempt == 2:
+                    raise
+                time.sleep(1 + attempt)
         result = json.loads(response.text)        
 
         result = json.loads(response.text)
